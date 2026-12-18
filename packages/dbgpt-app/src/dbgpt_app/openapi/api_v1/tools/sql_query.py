@@ -5,6 +5,8 @@ from typing import Any, Dict, Optional
 
 from dbgpt.agent.resource.tool.base import tool
 
+from .analysis_report import remember_query_result
+
 
 def make_sql_query(react_state: Dict[str, Any], database_connector: Optional[Any]):
     @tool(
@@ -59,6 +61,7 @@ def make_sql_query(react_state: Dict[str, Any], database_connector: Optional[Any
         try:
             result = database_connector.run(sql_stripped)
             if not result:
+                remember_query_result(react_state, [], [])
                 return json.dumps(
                     {
                         "chunks": [
@@ -71,6 +74,7 @@ def make_sql_query(react_state: Dict[str, Any], database_connector: Optional[Any
             columns = result[0]
             col_names = [str(c[0]) if isinstance(c, tuple) else str(c) for c in columns]
             rows = result[1:]
+            remember_query_result(react_state, col_names, rows)
 
             header = "| " + " | ".join(col_names) + " |"
             separator = "| " + " | ".join(["---"] * len(col_names)) + " |"

@@ -13,8 +13,17 @@ from dbgpt.util import PaginationResult
 from dbgpt_serve.core import Result
 
 from ..config import SERVE_SERVICE_COMPONENT_NAME, ServeConfig
+from ..models.categories import ConversationCategoryDao
 from ..service.service import Service
-from .schemas import MessageVo, ServeRequest, ServerResponse
+from .schemas import (
+    CategoryAssignmentRequest,
+    CategoryNameRequest,
+    ConversationCategory,
+    ConversationCategoryTree,
+    MessageVo,
+    ServeRequest,
+    ServerResponse,
+)
 
 router = APIRouter()
 
@@ -222,6 +231,65 @@ async def list_latest_conv(
         sys_code=sys_code,
     )
     return Result.succ(service.get_list_by_page(request, page, page_size).items)
+
+
+@router.get(
+    "/categories/tree",
+    response_model=Result[ConversationCategoryTree],
+    dependencies=[Depends(check_api_key)],
+)
+async def get_conversation_categories():
+    return Result.succ(ConversationCategoryDao().get_tree())
+
+
+@router.post(
+    "/categories",
+    response_model=Result[ConversationCategory],
+    dependencies=[Depends(check_api_key)],
+)
+async def create_conversation_category(request: CategoryNameRequest):
+    try:
+        return Result.succ(ConversationCategoryDao().create_category(request.name))
+    except ValueError as error:
+        return Result.failed(str(error))
+
+
+@router.put(
+    "/categories/{category_id}",
+    response_model=Result[ConversationCategory],
+    dependencies=[Depends(check_api_key)],
+)
+async def rename_conversation_category(category_id: int, request: CategoryNameRequest):
+    try:
+        return Result.succ(ConversationCategoryDao().rename_category(category_id, request.name))
+    except ValueError as error:
+        return Result.failed(str(error))
+
+
+@router.delete(
+    "/categories/{category_id}",
+    response_model=Result[bool],
+    dependencies=[Depends(check_api_key)],
+)
+async def delete_conversation_category(category_id: int):
+    try:
+        ConversationCategoryDao().delete_category(category_id)
+        return Result.succ(True)
+    except ValueError as error:
+        return Result.failed(str(error))
+
+
+@router.post(
+    "/categories/assign",
+    response_model=Result[bool],
+    dependencies=[Depends(check_api_key)],
+)
+async def assign_conversation_category(request: CategoryAssignmentRequest):
+    try:
+        ConversationCategoryDao().assign_category(request.conv_uid, request.category_id)
+        return Result.succ(True)
+    except ValueError as error:
+        return Result.failed(str(error))
 
 
 @router.get(

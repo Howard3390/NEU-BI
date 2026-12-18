@@ -12,6 +12,7 @@ import ManusLeftPanel, {
   StepType,
   ThinkingSection,
 } from '@/new-components/chat/content/ManusLeftPanel';
+import { preferPrimaryReport } from '@/new-components/chat/content/report-chart-preview';
 import ManusRightPanel, {
   ActiveStepInfo,
   ExecutionOutput as ManusExecutionOutput,
@@ -189,7 +190,7 @@ function buildArtifacts(
     }
   }
 
-  return artifacts;
+  return preferPrimaryReport(artifacts);
 }
 
 /** Build ReplayRound[] from raw messages returned by the share API */

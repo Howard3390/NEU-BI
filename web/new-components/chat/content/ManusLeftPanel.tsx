@@ -16,13 +16,13 @@ import {
   CodeOutlined,
   ConsoleSqlOutlined,
   DatabaseOutlined,
-  DesktopOutlined,
   DownloadOutlined,
   EditOutlined,
   ExclamationCircleOutlined,
   FileExcelOutlined,
   FileImageOutlined,
   FileOutlined,
+  FilePdfOutlined,
   FilePptOutlined,
   FileSearchOutlined,
   FileTextOutlined,
@@ -34,12 +34,13 @@ import {
   SearchOutlined,
   TableOutlined,
 } from '@ant-design/icons';
-import { Button, Tooltip, message } from 'antd';
+import { Button, Image, Tooltip, message } from 'antd';
 import classNames from 'classnames';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ObservationFormatter from './ObservationFormatter';
 import TaskPlanCard, { TaskItem } from './TaskPlanCard';
+import { getReportChartPreview } from './report-chart-preview';
 
 export type StepStatus = 'pending' | 'running' | 'completed' | 'error';
 
@@ -264,7 +265,7 @@ const getArtifactIcon = (artifact: ArtifactItem) => {
     case 'file':
       return getFileIconElement(artifact.name, artifact.mimeType);
     case 'html':
-      return <DesktopOutlined className='text-blue-500 text-base' />;
+      return <FilePdfOutlined className='text-blue-500 text-base' />;
     case 'table':
       return <TableOutlined className='text-blue-500 text-base' />;
     case 'chart':
@@ -285,7 +286,7 @@ const getArtifactIcon = (artifact: ArtifactItem) => {
 const getArtifactTypeLabel = (artifact: ArtifactItem, t: any): string => {
   const labels: Record<string, string> = {
     file: t('artifact_type_file'),
-    html: t('artifact_type_html'),
+    html: t('report_view_details'),
     table: t('artifact_type_table'),
     chart: t('artifact_type_chart'),
     image: t('artifact_type_image'),
@@ -332,7 +333,9 @@ const ArtifactCard: React.FC<{
         {getArtifactIcon(artifact)}
       </div>
       <div className='min-w-0 flex-1'>
-        <div className='text-sm font-medium text-gray-800 dark:text-gray-200 truncate'>{artifact.name}</div>
+        <div className='text-sm font-medium text-gray-800 dark:text-gray-200 truncate'>
+          {artifact.type === 'html' ? t('report_pdf_title') : artifact.name}
+        </div>
         <div className='text-[11px] text-gray-400 dark:text-gray-500 flex items-center gap-1.5'>
           <span>{getArtifactTypeLabel(artifact, t)}</span>
           {artifact.size != null && (
@@ -948,10 +951,9 @@ const SectionBlock: React.FC<{
   section: ThinkingSection;
   activeStepId?: string | null;
   onStepClick: (stepId: string) => void;
-  defaultExpanded?: boolean;
   stepThoughts?: Record<string, string>;
-}> = memo(({ section, activeStepId, onStepClick, defaultExpanded = true, stepThoughts }) => {
-  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+}> = memo(({ section, activeStepId, onStepClick, stepThoughts }) => {
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const completedCount = section.steps.filter(s => s.status === 'completed').length;
   const totalCount = section.steps.length;
@@ -961,7 +963,12 @@ const SectionBlock: React.FC<{
   return (
     <div className='mb-4'>
       {/* Section Header */}
-      <div className='flex items-center gap-2 mb-3 cursor-pointer group' onClick={() => setIsExpanded(!isExpanded)}>
+      <button
+        type='button'
+        aria-expanded={isExpanded}
+        className='flex w-full items-center gap-2 mb-3 cursor-pointer group text-left'
+        onClick={() => setIsExpanded(previous => !previous)}
+      >
         {/* Status indicator */}
         <div
           className={classNames('w-5 h-5 rounded-full flex items-center justify-center transition-all duration-300', {
@@ -997,7 +1004,7 @@ const SectionBlock: React.FC<{
         <span className='text-xs text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors'>
           {isExpanded ? <CaretDownOutlined /> : <CaretRightOutlined />}
         </span>
-      </div>
+      </button>
 
       {/* Section Content */}
       {isExpanded && (
@@ -1071,6 +1078,11 @@ const ManusLeftPanel: React.FC<ManusLeftPanelProps> = ({
   onReferencesClick,
 }) => {
   const { t } = useTranslation();
+  const chartPreview = useMemo(
+    () => (isCollapsed ? null : getReportChartPreview(artifacts || [])),
+    [artifacts, isCollapsed],
+  );
+  const [failedChartSrc, setFailedChartSrc] = useState<string | null>(null);
   const handleStepClick = useCallback(
     (stepId: string, sectionId: string) => {
       onStepClick?.(stepId, sectionId);
@@ -1188,13 +1200,12 @@ const ManusLeftPanel: React.FC<ManusLeftPanelProps> = ({
 
         {sections.length > 0 ? (
           <div className='pt-1'>
-            {sections.map((section, index) => (
+            {sections.map(section => (
               <SectionBlock
                 key={section.id}
                 section={section}
                 activeStepId={activeStepId}
                 onStepClick={stepId => handleStepClick(stepId, section.id)}
-                defaultExpanded={index === sections.length - 1}
                 stepThoughts={stepThoughts}
               />
             ))}
@@ -1257,6 +1268,26 @@ const ManusLeftPanel: React.FC<ManusLeftPanelProps> = ({
                 查看 {citationIndexes.length} 条参考来源
               </button>
             )}
+          </div>
+        )}
+
+        {chartPreview && chartPreview.src !== failedChartSrc && (
+          <div className='mt-4 px-1 w-full max-w-[520px]'>
+            <figure className='m-0 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700 bg-white'>
+              <figcaption className='px-3 pt-3 pb-1 text-sm font-medium text-gray-800'>
+                {chartPreview.title || t('chat_chart_preview')}
+              </figcaption>
+              <div className='px-3 pb-3'>
+                <Image
+                  src={chartPreview.src}
+                  alt={chartPreview.title || t('chat_chart_preview')}
+                  width='100%'
+                  style={{ maxHeight: 320, objectFit: 'contain' }}
+                  preview={{ mask: t('chat_chart_enlarge') }}
+                  onError={() => setFailedChartSrc(chartPreview.src)}
+                />
+              </div>
+            </figure>
           </div>
         )}
 

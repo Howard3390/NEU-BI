@@ -33,6 +33,7 @@ import ManusLeftPanel, {
   StepType,
   ThinkingSection,
 } from '@/new-components/chat/content/ManusLeftPanel';
+import { preferPrimaryReport } from '@/new-components/chat/content/report-chart-preview';
 import ManusRightPanel, {
   ActiveStepInfo,
   ExecutionOutput as ManusExecutionOutput,
@@ -54,6 +55,7 @@ import { analysisPromptRequestFields } from '@/utils/analysis-prompt-preferences
 import { APP_NAME } from '@/utils/constants/branding';
 import axios from '@/utils/ctx-axios';
 import { createSummaryPresentation, type SummaryPresentation } from '@/utils/final-presentation';
+import { TASK_HISTORY_UPDATED_EVENT } from '@/utils/chat-history-preview';
 import { decodeFinalEvent, decodeHistoryAnswer, type AgentCitation } from '@/utils/react-agent-final';
 import { sendGetRequest, sendSpacePostRequest } from '@/utils/request';
 import {
@@ -846,7 +848,8 @@ const Playground: NextPage = () => {
   });
 
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
-  const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
+  const [rightPanelCollapsed, setRightPanelCollapsed] = useState(true);
+  const [reportFullscreen, setReportFullscreen] = useState(false);
   const [rightPanelView, setRightPanelView] = useState<PanelView>('execution');
   const [selectedCitationIndex, setSelectedCitationIndex] = useState<number | null>(null);
   const [pendingFinalization, setPendingFinalization] = useState<{
@@ -864,6 +867,16 @@ const Playground: NextPage = () => {
   const summaryPresentationResponseIdRef = useRef<string | null>(null);
   const summaryPresentationFullTextRef = useRef('');
   const [previewArtifact, setPreviewArtifact] = useState<Artifact | null>(null);
+  const canExpandReport =
+    !rightPanelCollapsed &&
+    rightPanelView === 'html-preview' &&
+    previewArtifact?.type === 'html' &&
+    !showInlineAttachmentPreview;
+  const isReportFullscreen = reportFullscreen && canExpandReport;
+
+  useEffect(() => {
+    if (!canExpandReport) setReportFullscreen(false);
+  }, [canExpandReport]);
 
   const cancelSummaryPresentation = useCallback(() => {
     if (!summaryPresentationRef.current && !summaryPresentationResponseIdRef.current) return;
@@ -1077,12 +1090,13 @@ const Playground: NextPage = () => {
       // otherwise keep writing into global UI state (loading, right panel)
       // of the newly opened conversation.
       abortInFlightChat();
+      setRightPanelCollapsed(true);
       loadConversation(convId);
       // Rebuild the composer rail from the server-owned session files so a
       // conversation switch never leaks drafts from another session scope.
       void sessionFiles.rehydrateFromServer(convId);
       closeSessionFilePreview();
-    } else if (!convId && conversationId) {
+    } else if (!convId && (conversationId || router.query.new)) {
       // URL 中 id 消失（如点击 new_task / 探索广场），清空当前会话状态
       abortInFlightChat();
       setMessages([]);
@@ -1092,6 +1106,7 @@ const Playground: NextPage = () => {
       setActiveMessageId(null);
       setActiveViewMsgId(null);
       setArtifacts([]);
+      setRightPanelCollapsed(true);
       setRightPanelTab('preview');
       setStreamingSummary('');
       setSummaryComplete(false);
@@ -1099,7 +1114,7 @@ const Playground: NextPage = () => {
       sessionFiles.clearTurn();
       closeSessionFilePreview();
     }
-  }, [abortInFlightChat, cancelSummaryPresentation, closeSessionFilePreview, router.query.id]);
+  }, [abortInFlightChat, cancelSummaryPresentation, closeSessionFilePreview, router.query.id, router.query.new]);
 
   useEffect(() => {
     const lastView = [...messages].reverse().find(msg => msg.role === 'view');
@@ -1665,7 +1680,7 @@ const Playground: NextPage = () => {
         }
       }
 
-      return deduped;
+      return preferPrimaryReport(deduped);
     },
     [],
   );
@@ -1724,10 +1739,6 @@ const Playground: NextPage = () => {
       }
     }
 
-    if (targetView) {
-      setRightPanelCollapsed(false);
-    }
-
     // Artifact preparation and visible navigation are intentionally separate.
     // Keep the clean summary visible first; the bounded presentation controller
     // will open the prepared preview after the reveal/hold phase completes.
@@ -1776,7 +1787,6 @@ const Playground: NextPage = () => {
         setPendingSummaryPresentation(null);
         if (targetView) {
           setRightPanelView(targetView);
-          setRightPanelCollapsed(false);
         }
       },
     });
@@ -1806,6 +1816,14 @@ const Playground: NextPage = () => {
       queuedSendAfterUpload
     )
       return;
+
+    if (!effectiveDb) {
+      Modal.warning({
+        title: t('database_required_before_send'),
+        okText: t('confirm'),
+      });
+      return;
+    }
 
     cancelSummaryPresentation();
 
@@ -1938,8 +1956,10 @@ const Playground: NextPage = () => {
     // Build ext_info once and reuse it for both the live request and the
     // snapshot captured for "保存定时任务", so a saved task replays the exact
     // same context (files / database / knowledge / skill / connectors).
+    const categoryId = Number(router.query.category);
     const baseExtInfo: Record<string, any> = {
       ...analysisPromptRequestFields(),
+      ...(!router.query.id && Number.isSafeInteger(categoryId) && categoryId > 0 ? { category_id: categoryId } : {}),
       ...(effectiveSkill ? { skill_id: effectiveSkill.id, skill_name: effectiveSkill.name } : {}),
       ...(effectiveDb ? { database_name: effectiveDb.db_name, database_type: effectiveDb.db_type } : {}),
       ...(selectedKnowledge
@@ -2198,7 +2218,6 @@ const Playground: NextPage = () => {
             };
           });
           setActiveMessageId(responseId);
-          setRightPanelCollapsed(false);
         } else if (payload.type === 'step.meta') {
           if (payload.action && payload.action.toLowerCase() === 'terminate') {
             terminatedStepIdsRef.current.add(payload.id);
@@ -2360,7 +2379,6 @@ const Playground: NextPage = () => {
             setSummaryComplete(false);
             setRightPanelTab('summary');
             setRightPanelView('summary');
-            setRightPanelCollapsed(false);
           } else if (finalAnswer.citations.length > 0) {
             setStreamingSummary('');
             setSummaryComplete(true);
@@ -2440,6 +2458,7 @@ const Playground: NextPage = () => {
         chatAbortControllerRef.current = null;
       }
       setLoading(false);
+      window.dispatchEvent(new CustomEvent(TASK_HISTORY_UPDATED_EVENT, { detail: currentConvId }));
     }
   };
 
@@ -2543,6 +2562,7 @@ const Playground: NextPage = () => {
     setActiveMessageId(null);
     setActiveViewMsgId(null);
     setArtifacts([]);
+    setRightPanelCollapsed(true);
     setRightPanelTab('preview');
     setStreamingSummary('');
     setSummaryComplete(false);
@@ -2886,16 +2906,18 @@ const Playground: NextPage = () => {
                   {getDbIcon(selectedDb.type)} <span className='font-medium ml-1'>{selectedDb.db_name}</span>
                 </Tag>
               )}
-              {messages.length > 0 && (
-                <Button type='text' size='small' onClick={handleClearChat} className='text-gray-500'>
-                  Clear Chat
-                </Button>
-              )}
-              <BellOutlined className='text-lg text-gray-500 cursor-pointer' />
-              <div className='flex items-center gap-2 bg-gray-100 dark:bg-gray-800 px-3 py-1 rounded-full text-xs font-medium'>
-                <ThunderboltOutlined className='text-yellow-500' /> <span>300</span>
+              <div className='hidden'>
+                {messages.length > 0 && (
+                  <Button type='text' size='small' onClick={handleClearChat} className='text-gray-500'>
+                    Clear Chat
+                  </Button>
+                )}
+                <BellOutlined className='text-lg text-gray-500 cursor-pointer' />
+                <div className='flex items-center gap-2 bg-gray-100 dark:bg-gray-800 px-3 py-1 rounded-full text-xs font-medium'>
+                  <ThunderboltOutlined className='text-yellow-500' /> <span>300</span>
+                </div>
+                <Avatar size='small' icon={<UserOutlined />} className='bg-blue-500' />
               </div>
-              <Avatar size='small' icon={<UserOutlined />} className='bg-blue-500' />
             </div>
           </div>
 
@@ -2911,7 +2933,11 @@ const Playground: NextPage = () => {
           ) : messages.length > 0 ? (
             <div className={`flex-1 min-h-0 flex overflow-hidden ${rightPanelCollapsed ? 'justify-center' : ''}`}>
               <div
-                className={`${rightPanelCollapsed ? 'flex-1 max-w-[800px] border-r-0' : 'flex-[2] min-w-0 border-r border-gray-200/80 dark:border-gray-800'} min-h-0 flex flex-col overflow-hidden bg-white dark:bg-[#111217] transition-all duration-300 relative`}
+                className={
+                  isReportFullscreen
+                    ? 'hidden'
+                    : `${rightPanelCollapsed ? 'flex-1 max-w-[800px] border-r-0' : 'flex-[2] min-w-0 border-r border-gray-200/80 dark:border-gray-800'} min-h-0 flex flex-col overflow-hidden bg-white dark:bg-[#111217] transition-all duration-300 relative`
+                }
               >
                 <div className='flex-1 min-h-0 overflow-y-auto'>
                   {rounds.map((round, roundIndex) => {
@@ -3239,6 +3265,7 @@ const Playground: NextPage = () => {
                                     },
                                     {
                                       key: 'connector',
+                                      className: '!hidden',
                                       label: t('use_connector'),
                                       icon: <ApiOutlined />,
                                       onClick: () => setIsConnectorPanelOpen(true),
@@ -3378,7 +3405,9 @@ const Playground: NextPage = () => {
                                     type='text'
                                     shape='circle'
                                     size='small'
-                                    className={`relative flex items-center justify-center flex-shrink-0 transition-all ${
+                                    tabIndex={-1}
+                                    aria-hidden='true'
+                                    className={`!absolute !opacity-0 pointer-events-none flex items-center justify-center flex-shrink-0 transition-all ${
                                       selectedSkill
                                         ? 'bg-gradient-to-br from-[#a78bfa] to-[#7c3aed] text-white border border-transparent shadow-[0_2px_4px_rgba(139,92,246,0.3),inset_0_1px_0_rgba(255,255,255,0.3)] hover:-translate-y-[0.5px] hover:shadow-[0_4px_8px_rgba(139,92,246,0.4),inset_0_1px_0_rgba(255,255,255,0.3)]'
                                         : 'text-gray-500 hover:text-violet-600 bg-gradient-to-b from-white to-gray-50 dark:from-[#2a2b2f] dark:to-[#1e1f24] dark:text-gray-300 border border-gray-200/80 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,1)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.05)] hover:-translate-y-[0.5px] hover:shadow-[0_2px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,1)] dark:hover:border-white/20'
@@ -3529,7 +3558,9 @@ const Playground: NextPage = () => {
                                     type='text'
                                     shape='circle'
                                     size='small'
-                                    className={`relative flex items-center justify-center flex-shrink-0 transition-all ${
+                                    tabIndex={-1}
+                                    aria-hidden='true'
+                                    className={`!absolute !opacity-0 pointer-events-none flex items-center justify-center flex-shrink-0 transition-all ${
                                       selectedConnectors.length > 0
                                         ? 'bg-gradient-to-br from-[#8b5cf6] to-[#6366f1] text-white border border-transparent shadow-[0_2px_4px_rgba(139,92,246,0.3),inset_0_1px_0_rgba(255,255,255,0.3)] hover:-translate-y-[0.5px] hover:shadow-[0_4px_8px_rgba(139,92,246,0.4),inset_0_1px_0_rgba(255,255,255,0.3)]'
                                         : 'text-gray-500 hover:text-violet-600 bg-gradient-to-b from-white to-gray-50 dark:from-[#2a2b2f] dark:to-[#1e1f24] dark:text-gray-300 border border-gray-200/80 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,1)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.05)] hover:-translate-y-[0.5px] hover:shadow-[0_2px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,1)] dark:hover:border-white/20'
@@ -3595,7 +3626,7 @@ const Playground: NextPage = () => {
                                   shape='circle'
                                   icon={<AudioOutlined className='text-gray-500 text-[18px]' />}
                                   onClick={() => message.info(t('voice_input_coming_soon'))}
-                                  className='flex-shrink-0 h-9 w-9 transition-all duration-200 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800'
+                                  className='!hidden flex-shrink-0 h-9 w-9 transition-all duration-200 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800'
                                 />
                               </Tooltip>
 
@@ -3667,9 +3698,12 @@ const Playground: NextPage = () => {
                 )}
               </div>
               {/* Panel toggle handle — placed between panels to avoid overflow clipping */}
-              <div className='relative z-20 flex-shrink-0'>
+              <div className={isReportFullscreen ? 'hidden' : 'relative z-20 flex-shrink-0'}>
                 <Tooltip title={rightPanelCollapsed ? t('expand_panel') : t('collapse_panel')} placement='left'>
                   <button
+                    type='button'
+                    aria-expanded={!rightPanelCollapsed}
+                    aria-label={rightPanelCollapsed ? t('expand_panel') : t('collapse_panel')}
                     onClick={() => setRightPanelCollapsed(prev => !prev)}
                     className='absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-8 flex items-center justify-center bg-white dark:bg-[#1a1b1e] border border-gray-200 dark:border-gray-700 rounded-full shadow-sm hover:bg-gray-100 dark:hover:bg-gray-800 hover:w-5 hover:shadow-md transition-all duration-200 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
                   >
@@ -3682,7 +3716,7 @@ const Playground: NextPage = () => {
                 </Tooltip>
               </div>
               <div
-                className={`${rightPanelCollapsed ? 'w-0 min-w-0 overflow-hidden opacity-0' : 'flex-[3] min-w-0 overflow-hidden'} min-h-0 bg-[#f8f8fb] dark:bg-[#0f1114] flex flex-col transition-all duration-300`}
+                className={`${rightPanelCollapsed ? 'w-0 min-w-0 overflow-hidden opacity-0' : isReportFullscreen ? 'flex-1 min-w-0 overflow-hidden' : 'flex-[3] min-w-0 overflow-hidden'} min-h-0 bg-[#f8f8fb] dark:bg-[#0f1114] flex flex-col transition-all duration-300`}
               >
                 {showInlineAttachmentPreview ? (
                   <div className='flex-1 min-h-0 flex flex-col bg-white dark:bg-[#1a1b1e]'>
@@ -3756,6 +3790,8 @@ const Playground: NextPage = () => {
                         databaseType={selectedDb?.db_type}
                         databaseName={selectedDb?.db_name}
                         isRunning={isRunning}
+                        isReportFullscreen={isReportFullscreen}
+                        onToggleReportFullscreen={() => setReportFullscreen(value => !value)}
                         onRerun={router.query.from_task ? undefined : () => {}}
                         onShare={!loading && !!conversationId ? handleShare : undefined}
                         onSchedule={
@@ -3948,6 +3984,7 @@ const Playground: NextPage = () => {
                                 },
                                 {
                                   key: 'skill',
+                                  className: '!hidden',
                                   label: t('use_skill'),
                                   icon: <ThunderboltOutlined />,
                                   onClick: () => setIsSkillPanelOpen(true),
@@ -3966,6 +4003,7 @@ const Playground: NextPage = () => {
                                 },
                                 {
                                   key: 'connector',
+                                  className: '!hidden',
                                   label: t('use_connector'),
                                   icon: <ApiOutlined />,
                                   onClick: () => setIsConnectorPanelOpen(true),
@@ -4103,7 +4141,9 @@ const Playground: NextPage = () => {
                                 type='text'
                                 shape='circle'
                                 size='small'
-                                className={`relative flex items-center justify-center flex-shrink-0 transition-all ${
+                                tabIndex={-1}
+                                aria-hidden='true'
+                                className={`!absolute !opacity-0 pointer-events-none flex items-center justify-center flex-shrink-0 transition-all ${
                                   selectedSkill
                                     ? 'bg-gradient-to-br from-[#a78bfa] to-[#7c3aed] text-white border border-transparent shadow-[0_2px_4px_rgba(139,92,246,0.3),inset_0_1px_0_rgba(255,255,255,0.3)] hover:-translate-y-[0.5px] hover:shadow-[0_4px_8px_rgba(139,92,246,0.4),inset_0_1px_0_rgba(255,255,255,0.3)]'
                                     : 'text-gray-500 hover:text-violet-600 bg-gradient-to-b from-white to-gray-50 dark:from-[#2a2b2f] dark:to-[#1e1f24] dark:text-gray-300 border border-gray-200/80 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,1)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.05)] hover:-translate-y-[0.5px] hover:shadow-[0_2px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,1)] dark:hover:border-white/20'
@@ -4248,7 +4288,9 @@ const Playground: NextPage = () => {
                                 type='text'
                                 shape='circle'
                                 size='small'
-                                className={`relative flex items-center justify-center flex-shrink-0 transition-all ${
+                                tabIndex={-1}
+                                aria-hidden='true'
+                                className={`!absolute !opacity-0 pointer-events-none flex items-center justify-center flex-shrink-0 transition-all ${
                                   selectedConnectors.length > 0
                                     ? 'bg-gradient-to-br from-[#8b5cf6] to-[#6366f1] text-white border border-transparent shadow-[0_2px_4px_rgba(139,92,246,0.3),inset_0_1px_0_rgba(255,255,255,0.3)] hover:-translate-y-[0.5px] hover:shadow-[0_4px_8px_rgba(139,92,246,0.4),inset_0_1px_0_rgba(255,255,255,0.3)]'
                                     : 'text-gray-500 hover:text-violet-600 bg-gradient-to-b from-white to-gray-50 dark:from-[#2a2b2f] dark:to-[#1e1f24] dark:text-gray-300 border border-gray-200/80 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,1)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.05)] hover:-translate-y-[0.5px] hover:shadow-[0_2px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,1)] dark:hover:border-white/20'
@@ -4558,7 +4600,7 @@ const Playground: NextPage = () => {
                               size='large'
                               icon={<AudioOutlined className='text-gray-500 text-xl' />}
                               onClick={() => message.info(t('voice_input_coming_soon'))}
-                              className='flex-shrink-0 transition-all duration-200 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800'
+                              className='!hidden flex-shrink-0 transition-all duration-200 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800'
                             />
                           </Tooltip>
 
@@ -4612,7 +4654,7 @@ const Playground: NextPage = () => {
                 </div>
 
                 {/* Recommended Examples */}
-                <div className='mt-10 w-full'>
+                <div className='hidden'>
                   <div className='flex items-center justify-center gap-2 mb-4'>
                     <div className='h-px flex-1 bg-gradient-to-r from-transparent to-gray-200 dark:to-gray-700' />
                     <span className='text-xs font-medium text-gray-400 dark:text-gray-500 tracking-wider uppercase'>

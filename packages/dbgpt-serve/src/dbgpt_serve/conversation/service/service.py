@@ -15,6 +15,7 @@ from dbgpt_serve.core import BaseService
 from ...feedback.api.endpoints import get_service
 from ..api.schemas import MessageVo, ServeRequest, ServerResponse
 from ..config import SERVE_SERVICE_COMPONENT_NAME, ServeConfig
+from ..models.categories import ConversationCategoryDao
 from ..models.models import ServeDao, ServeEntity
 
 
@@ -145,6 +146,7 @@ class Service(BaseService[ServeEntity, ServeRequest, ServerResponse]):
         """
         conv: StorageConversation = self.create_storage_conv(request)
         conv.delete()
+        ConversationCategoryDao().remove_assignment(request.conv_uid)
 
     def clear(self, request: ServeRequest) -> None:
         """Clear current conversation and its messages

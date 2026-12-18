@@ -1025,6 +1025,8 @@ __name__ = "__main__"
             # Env vars for the subprocess: propagate OUTPUT_DIR
             env = os.environ.copy()
             env["OUTPUT_DIR"] = work_dir
+            env["PYTHONIOENCODING"] = "utf-8"
+            env["MPLBACKEND"] = "Agg"
             try:
                 with os.fdopen(tmp_fd, "w", encoding="utf-8") as tmp:
                     tmp.write(wrapper_code)

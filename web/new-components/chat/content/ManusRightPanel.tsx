@@ -23,6 +23,8 @@ import {
   DownloadOutlined,
   EditOutlined,
   ExportOutlined,
+  FullscreenExitOutlined,
+  FullscreenOutlined,
   EyeOutlined,
   FileExcelOutlined,
   FileImageOutlined,
@@ -50,21 +52,11 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { useTranslation } from 'react-i18next';
 import { Collapsible } from '../tools/Collapsible';
 import { ArtifactItem, StepStatus, StepType } from './ManusLeftPanel';
+import { resolveImageUrl } from './image-url';
 import ParallelTasksPanel from './ParallelTasksPanel';
 import SubAgentStatusBadge from './SubAgentStatusBadge';
 import type { TaskFileTab, TaskFileTabNavigationKey } from './task-files-view-model';
 import { TASK_FILE_TABS, buildTaskFileView, getNextTaskFileTab, getTaskFileEmptyLabel } from './task-files-view-model';
-
-/** Resolve image paths like `/images/xxx.png` to full backend URLs in dev mode */
-const resolveImageUrl = (src: string): string => {
-  if (!src) return src;
-  if (/^https?:\/\//.test(src)) return src;
-  if (src.startsWith('/images/')) {
-    const base = process.env.API_BASE_URL || '';
-    return base ? `${base}${src}` : src;
-  }
-  return src;
-};
 
 /** Replace `/images/...` references inside HTML content with full backend URLs */
 const resolveHtmlImageUrls = (html: string): string => {
@@ -178,6 +170,8 @@ export interface ManusRightPanelProps {
   onRerun?: () => void;
   onShare?: () => void;
   onSchedule?: () => void;
+  isReportFullscreen?: boolean;
+  onToggleReportFullscreen?: () => void;
   terminalTitle?: string;
   isCollapsed?: boolean;
   artifacts?: ArtifactItem[];
@@ -2463,6 +2457,8 @@ const ManusRightPanel: React.FC<ManusRightPanelProps> = ({
   onRerun,
   onShare,
   onSchedule,
+  isReportFullscreen = false,
+  onToggleReportFullscreen,
   terminalTitle,
   artifacts,
   inputFiles,
@@ -2578,7 +2574,7 @@ const ManusRightPanel: React.FC<ManusRightPanelProps> = ({
 
       {/* Terminal Header */}
       <div className='flex flex-shrink-0 items-center justify-between border-b border-gray-200 bg-white px-5 py-3 dark:border-gray-800 dark:bg-[#111217]'>
-        <div className='flex items-center gap-3'>
+        <div className='hidden'>
           <div className='flex items-center gap-2'>
             <div className='w-3 h-3 rounded-full bg-red-500' />
             <div className='w-3 h-3 rounded-full bg-yellow-500' />
@@ -2591,7 +2587,22 @@ const ManusRightPanel: React.FC<ManusRightPanelProps> = ({
           </div>
         </div>
 
-        <div className='flex items-center gap-1'>
+        <div className='ml-auto flex items-center gap-1'>
+          {panelView === 'html-preview' && previewArtifact && onToggleReportFullscreen && (
+            <Tooltip title={t(isReportFullscreen ? 'report_restore_layout' : 'report_fullscreen')}>
+              <Button
+                type='text'
+                size='small'
+                icon={isReportFullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+                aria-pressed={isReportFullscreen}
+                aria-label={t(isReportFullscreen ? 'report_restore_layout' : 'report_fullscreen')}
+                onClick={onToggleReportFullscreen}
+                className='text-gray-500 hover:text-blue-500'
+              >
+                {t(isReportFullscreen ? 'report_restore_layout' : 'report_fullscreen')}
+              </Button>
+            </Tooltip>
+          )}
           {panelView === 'html-preview' && previewArtifact && (
             <Tooltip title={t('export_pdf')}>
               <Button
@@ -2613,7 +2624,7 @@ const ManusRightPanel: React.FC<ManusRightPanelProps> = ({
                 size='small'
                 icon={<ClockCircleOutlined />}
                 onClick={onSchedule}
-                className='text-gray-500 hover:text-blue-500'
+                className='!hidden text-gray-500 hover:text-blue-500'
               >
                 {t('scheduled.save.title')}
               </Button>
@@ -2641,7 +2652,7 @@ const ManusRightPanel: React.FC<ManusRightPanelProps> = ({
                 size='small'
                 icon={<LinkOutlined />}
                 onClick={onShare}
-                className='text-blue-500 hover:text-blue-600'
+                className='!hidden text-blue-500 hover:text-blue-600'
               >
                 {t('share_conversation')}
               </Button>
@@ -2815,7 +2826,7 @@ const ManusRightPanel: React.FC<ManusRightPanelProps> = ({
               )}
             >
               <EyeOutlined className='mr-1.5' />
-              {previewArtifact.name || t('web_preview')}
+              {previewArtifact.type === 'html' ? t('report_pdf_title') : previewArtifact.name || t('web_preview')}
               {(panelView === 'html-preview' || panelView === 'image-preview') && (
                 <div className='absolute bottom-0 left-0 right-0 h-[2px] bg-gray-900 dark:bg-gray-100 rounded-full' />
               )}

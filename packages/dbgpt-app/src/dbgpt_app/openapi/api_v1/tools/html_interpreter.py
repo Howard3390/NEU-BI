@@ -9,6 +9,9 @@ from typing import Any, Dict, List
 
 from dbgpt.agent.resource.tool.base import tool
 
+from .analysis_report import ensure_analysis_preview, place_primary_chart
+from .chart_images import resolve_report_images
+
 logger = logging.getLogger(__name__)
 
 
@@ -44,9 +47,8 @@ def make_html_interpreter(react_state: Dict[str, Any], skills_dir: str):
         data: dict | str = None,
     ) -> str:
         """Render HTML as an interactive web report."""
-        from dbgpt.configs.model_config import STATIC_MESSAGE_IMG_PATH
-
         skills_path = Path(skills_dir).expanduser().resolve()
+        report_path = ""
 
         # ── Mode 1: template_path + data ──
         if template_path and template_path.strip():
@@ -162,6 +164,7 @@ def make_html_interpreter(react_state: Dict[str, Any], skills_dir: str):
             try:
                 with open(fp, "r", encoding="utf-8") as f:
                     html = f.read()
+                report_path = fp
                 if not title or title == "Report":
                     title = os.path.splitext(os.path.basename(fp))[0]
             except Exception as e:
@@ -194,41 +197,14 @@ def make_html_interpreter(react_state: Dict[str, Any], skills_dir: str):
                 ensure_ascii=False,
             )
 
-        # Post-process: fix image URLs
-        fixed_html = html.strip()
-        try:
-            IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
-            name_to_served: Dict[str, str] = {}
-            if os.path.isdir(STATIC_MESSAGE_IMG_PATH):
-                for fname in os.listdir(STATIC_MESSAGE_IMG_PATH):
-                    ext = os.path.splitext(fname)[1].lower()
-                    if ext not in IMAGE_EXTS:
-                        continue
-                    m = re.match(r"^[0-9a-f]{8}_(.+)$", fname, re.IGNORECASE)
-                    if m:
-                        name_to_served[m.group(1).lower()] = f"/images/{fname}"
-
-            if name_to_served:
-
-                def _fix_img_src(match: re.Match) -> str:
-                    prefix = match.group(1)
-                    raw_path = match.group(2)
-                    quote = match.group(3)
-                    filename = raw_path.rsplit("/", 1)[-1].lower()
-                    if re.match(r"^[0-9a-f]{8}_.+$", filename, re.IGNORECASE):
-                        return match.group(0)
-                    if filename in name_to_served:
-                        return f"{prefix}{name_to_served[filename]}{quote}"
-                    return match.group(0)
-
-                fixed_html = re.sub(
-                    r"""(src\s*=\s*["'])([^"']+\.(?:png|jpg|jpeg|gif|svg|webp))(["'])""",
-                    _fix_img_src,
-                    fixed_html,
-                    flags=re.IGNORECASE,
-                )
-        except Exception:
-            pass
+        fixed_html = resolve_report_images(html.strip(), react_state, report_path)
+        if react_state.get("analysis_query_result") is not None:
+            try:
+                preview = await ensure_analysis_preview(react_state)
+                if preview:
+                    fixed_html = place_primary_chart(fixed_html, preview)
+            except Exception:
+                logger.warning("Could not prepare report chart preview", exc_info=True)
 
         # Auto-append missing images
         try:

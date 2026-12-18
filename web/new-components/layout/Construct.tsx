@@ -94,6 +94,8 @@ function ConstructLayout({ children, className }: { children: React.ReactNode; c
   ];
   const router = useRouter();
   const activeKey = router.pathname.split('/')[2];
+  const visibleItems = items.filter(item => ['models', 'database', 'knowledge'].includes(item.key));
+  const isHiddenPage = items.some(item => item.key === activeKey) && !visibleItems.some(item => item.key === activeKey);
   // const isDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches; // unused
 
   return (
@@ -112,7 +114,7 @@ function ConstructLayout({ children, className }: { children: React.ReactNode; c
         }}
       >
         <Tabs
-          className={className}
+          className={isHiddenPage ? undefined : className}
           // tabBarStyle={{
           //   background: '#edf8fb',
           //   border: 'none',
@@ -121,12 +123,12 @@ function ConstructLayout({ children, className }: { children: React.ReactNode; c
           //   color: !isDarkMode ? 'white' : 'black',
           // }}
           activeKey={activeKey}
-          items={items.map(items => {
+          items={visibleItems.map(item => {
             return {
-              key: items.key,
-              label: items.name,
-              children: children,
-              icon: items.icon,
+              key: item.key,
+              label: item.name,
+              children: isHiddenPage ? undefined : children,
+              icon: item.icon,
             };
           })}
           onTabClick={key => {
@@ -142,6 +144,7 @@ function ConstructLayout({ children, className }: { children: React.ReactNode; c
           //   </Button>
           // }
         />
+        {isHiddenPage && <div className='min-h-0 flex-1 overflow-auto'>{children}</div>}
       </ConfigProvider>
     </div>
   );

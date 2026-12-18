@@ -495,6 +495,7 @@ def make_dispatch_tool(
     connector_manager: Any = None,
     emit_event: Any,
     max_parallel: int = 3,
+    parent_state: Optional[Dict[str, Any]] = None,
 ):
     """Build the ``dispatch_parallel_tasks`` tool bound to the lead context.
 
@@ -675,6 +676,8 @@ def make_dispatch_tool(
                     timeout=_SUBAGENT_TIMEOUT,
                 )
                 r = extract_subagent_result(reply, sub_state, title, "done")
+                if parent_state is not None and sub_state.get("analysis_query_result") is not None:
+                    parent_state.setdefault("analysis_query_result", sub_state["analysis_query_result"])
             except asyncio.TimeoutError:
                 r = {
                     "title": title,
