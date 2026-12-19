@@ -12,6 +12,11 @@ from dbgpt_serve.agent.app.recommend_question.recommend_question import (
 )
 from dbgpt_serve.agent.hub.db.my_plugin_db import MyPluginEntity
 from dbgpt_serve.agent.hub.db.plugin_hub_db import PluginHubEntity
+from dbgpt_serve.conversation.models.categories import (
+    ConversationCategoryEntity,
+    ConversationCategoryMemberEntity,
+    ConversationCategorySettingsEntity,
+)
 from dbgpt_serve.datasource.manages.connect_config_db import ConnectConfigEntity
 from dbgpt_serve.evaluate.db.benchmark_db import BenchmarkSummaryEntity
 from dbgpt_serve.file.models.models import ServeEntity as FileServeEntity
@@ -35,6 +40,9 @@ _MODELS = [
     ConnectConfigEntity,
     ChatHistoryEntity,
     ChatHistoryMessageEntity,
+    ConversationCategoryEntity,
+    ConversationCategoryMemberEntity,
+    ConversationCategorySettingsEntity,
     ModelInstanceEntity,
     FlowServeEntity,
     RecommendQuestionEntity,

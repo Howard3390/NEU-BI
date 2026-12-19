@@ -200,13 +200,22 @@ def _analysis_presentation_prompt(ext_info: Optional[Dict[str, Any]]) -> str:
     prompt = (
         "\n\n## Chart titles\n"
         "所有图表标题使用简体中文。\n"
-        "Use Microsoft YaHei for chart titles. For Matplotlib on Windows, "
-        "look for Fonts/msyh.ttc under WINDIR and explicitly pass "
-        "FontProperties(fname=...) as fontproperties to set_title or suptitle. "
-        "If unavailable, use Microsoft YaHei by family name when installed, "
-        "or fall back to an installed font that supports the title's "
-        "characters. For HTML charts, prefer Microsoft YaHei with a "
-        "sans-serif fallback in the title's CSS."
+        "Use Microsoft YaHei for chart titles and all Chinese chart text, "
+        "including x/y axis labels, tick labels, legends and data annotations. "
+        "The Python plotting runtime configures an installed Chinese font and "
+        "repairs missing glyphs when saving. Preserve these font defaults. "
+        "If specifying a font explicitly, use one that supports Chinese. "
+        "For HTML charts, prefer Microsoft YaHei with a sans-serif fallback "
+        "for all Chinese text. For reports with charts, "
+        "include at least one representative chart as an inline SVG or "
+        "as a generated chart image for the chat preview, using the same "
+        "analysis data.\n"
+        "Save Python-generated charts under the provided per-conversation PLOT_DIR "
+        "using fig.savefig(os.path.join(PLOT_DIR, 'chart.png')) and close the figure. "
+        "Do not call plt.show() or write charts to a user-home workspace. "
+        "In HTML reports, use an actual HTML img element with the published "
+        "/images/... URL returned by the tool; do not embed Markdown image "
+        "syntax or local disk paths in the report."
     )
 
     if conclusion:
@@ -2353,6 +2362,16 @@ print(json.dumps(summary, ensure_ascii=False))
     agent_memory = AgentMemory(gpts_memory=gpt_memory)
 
     conv_serve = ConversationServe.get_instance(CFG.SYSTEM_APP)
+    initial_category_id = (dialogue.ext_info or {}).get("category_id")
+    category_dao = None
+    if initial_category_id is not None:
+        from dbgpt_serve.conversation.models.categories import ConversationCategoryDao
+
+        category_dao = ConversationCategoryDao()
+        if category_dao.conversation_exists(conv_id):
+            initial_category_id = None
+        elif not isinstance(initial_category_id, int) or not category_dao.category_exists(initial_category_id):
+            raise ValueError("所选分类不存在，请重新选择分类。")
     storage_conv = StorageConversation(
         conv_uid=conv_id,
         chat_mode=dialogue.chat_mode or "chat_react_agent",
@@ -2364,6 +2383,8 @@ print(json.dumps(summary, ensure_ascii=False))
         message_storage=conv_serve.message_storage,
     )
     storage_conv.save_to_storage()
+    if category_dao is not None and initial_category_id is not None:
+        category_dao.assign_category(conv_id, initial_category_id, overwrite=False)
     storage_conv.start_new_round()
     storage_conv.add_user_message(user_input)
     context = AgentContext(
@@ -2471,6 +2492,7 @@ print(json.dumps(summary, ensure_ascii=False))
         connector_manager=_connector_manager,
         emit_event=_emit_subagent_event,
         max_parallel=_max_parallel_subagents,
+        parent_state=react_state,
     )
 
     if is_skill_mode:
@@ -2952,6 +2974,19 @@ Thought/Action/Action Input format shown above.
 
     if tool_mode != "knowledge":
         workflow_prompt += _analysis_presentation_prompt(dialogue.ext_info)
+        if database_connector is not None:
+            workflow_prompt += (
+                "\n\n## Mandatory database analysis report\n"
+                "For every successful database analysis, even a simple SQL query, "
+                "produce a complete HTML analysis report using html_interpreter "
+                "before terminate. Use the actual query results and include an analysis conclusion. "
+                "For the first chart, use code_interpreter with Python Matplotlib to "
+                "save a representative PNG named analysis_preview.png under PLOT_DIR. "
+                "Use the returned /images/... URL as the first chart in your HTML report. "
+                "This same PNG will be displayed in the chat preview, so do not recreate it. "
+                "Choose any appropriate chart type and library for the remaining charts. "
+                "Avoid generating unnecessary additional charts or querying the database again."
+            )
 
     # Convert workflow_prompt to PromptTemplate so it is used as system prompt
     # Use jinja2 format to avoid issues with JSON braces { } in the prompt
@@ -3450,11 +3485,64 @@ Thought/Action/Action Input format shown above.
                 history_steps.append(current_history_step)
                 current_history_step = None
 
+    async def complete_analysis_report(summary: str):
+        if database_connector is None or react_state.get("analysis_query_result") is None:
+            return
+        from .tools.analysis_report import (
+            build_basic_report,
+            ensure_analysis_preview,
+            has_primary_chart,
+            place_primary_chart,
+        )
+
+        reports = [
+            output["content"]
+            for recorded_step in history_steps
+            for output in recorded_step.get("outputs", [])
+            if output.get("output_type") == "html"
+            and isinstance(output.get("content"), str)
+        ]
+        if reports and has_primary_chart(reports[-1]):
+            return
+        try:
+            preview = await ensure_analysis_preview(react_state)
+        except Exception:
+            logger.warning("Could not complete the database chart preview", exc_info=True)
+            preview = None
+        if reports and not preview:
+            return
+
+        html = reports[-1] if reports else build_basic_report(react_state, summary)
+        if preview:
+            html = place_primary_chart(html, preview)
+        report_step_id, report_step_event = build_step(
+            "html_interpreter", "生成完整分析报告"
+        )
+        yield report_step_event
+        yield step_meta(report_step_id, None, "html_interpreter", None)
+        outputs = []
+        if preview:
+            outputs.append({"output_type": "image", "content": preview})
+        outputs.append({"output_type": "html", "content": html})
+        for output in outputs:
+            yield step_chunk(report_step_id, output["output_type"], output["content"])
+        yield step_done(report_step_id)
+        history_steps.append({
+            "id": report_step_id,
+            "title": "html_interpreter",
+            "detail": "生成完整分析报告",
+            "action": "html_interpreter",
+            "outputs": outputs,
+            "status": "done",
+        })
+
     try:
         reply = await agent_task
     except Exception as e:
         err_msg = f"React agent failed: {e}"
         fail_running_subagent_history(subagent_history)
+        async for report_event in complete_analysis_report(err_msg):
+            yield report_event
         error_payload = _build_react_history_payload(
             final_content=err_msg,
             steps=history_steps,
@@ -3525,6 +3613,9 @@ Thought/Action/Action Input format shown above.
         final_content = reply.content or ""
 
     final_answer = final_answer_assembler.finalize(final_content)
+
+    async for report_event in complete_analysis_report(final_answer.content):
+        yield report_event
 
     # Persist AI reply with structured history payload
     history_payload = _build_react_history_payload(

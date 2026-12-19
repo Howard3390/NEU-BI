@@ -84,6 +84,14 @@ export type UserParamResponse = {
   user_id: string;
 };
 
+export type ConversationCategory = { id: number; name: string };
+export type CategorizedConversation = IChatDialogueSchema & { category_id: number | null };
+export type ConversationCategoryTree = {
+  categories: ConversationCategory[];
+  conversations: CategorizedConversation[];
+  default_category_id: number | null;
+};
+
 export type DialogueListResponse = IChatDialogueSchema[];
 
 export type PaginationResult<T> = {

@@ -9,6 +9,8 @@ import {
 import { GetAppInfoParams, IApp } from '@/types/app';
 import {
   ChatHistoryResponse,
+  ConversationCategory,
+  ConversationCategoryTree,
   DialogueListResponse,
   FeedBack,
   IChatDialogueSchema,
@@ -102,6 +104,24 @@ export const postDbRefresh = (data: PostDbRefreshParams) => {
 };
 
 /** Chat Page */
+export const getConversationCategoryTree = () => {
+  return GET<null, ConversationCategoryTree>('/api/v1/chat/dialogue/categories/tree');
+};
+export const createConversationCategory = (name: string) => {
+  return POST<{ name: string }, ConversationCategory>('/api/v1/chat/dialogue/categories', { name });
+};
+export const renameConversationCategory = (id: number, name: string) => {
+  return PUT<{ name: string }, ConversationCategory>(`/api/v1/chat/dialogue/categories/${id}`, { name });
+};
+export const deleteConversationCategory = (id: number) => {
+  return DELETE<null, boolean>(`/api/v1/chat/dialogue/categories/${id}`);
+};
+export const assignConversationCategory = (conv_uid: string, category_id: number | null) => {
+  return POST<{ conv_uid: string; category_id: number | null }, boolean>('/api/v1/chat/dialogue/categories/assign', {
+    conv_uid,
+    category_id,
+  });
+};
 export const getDialogueList = () => {
   return GET<null, DialogueListResponse>('/api/v1/chat/dialogue/list');
 };

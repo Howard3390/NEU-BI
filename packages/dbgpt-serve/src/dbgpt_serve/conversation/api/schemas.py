@@ -1,5 +1,5 @@
 # Define your Pydantic schemas here
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from dbgpt._private.pydantic import BaseModel, ConfigDict, Field, model_to_dict
 
@@ -181,3 +181,27 @@ class MessageVo(BaseModel):
     def to_dict(self, **kwargs) -> Dict[str, Any]:
         """Convert the model to a dictionary"""
         return model_to_dict(self, **kwargs)
+
+
+class CategoryNameRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class ConversationCategory(BaseModel):
+    id: int
+    name: str
+
+
+class CategoryAssignmentRequest(BaseModel):
+    conv_uid: str = Field(min_length=1, max_length=255)
+    category_id: Optional[int] = Field(default=None, gt=0)
+
+
+class CategorizedConversation(ServerResponse):
+    category_id: Optional[int] = None
+
+
+class ConversationCategoryTree(BaseModel):
+    categories: List[ConversationCategory]
+    conversations: List[CategorizedConversation]
+    default_category_id: Optional[int] = None
