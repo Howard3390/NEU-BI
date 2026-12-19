@@ -1083,9 +1083,9 @@ const Playground: NextPage = () => {
   }, [messages]);
 
   useEffect(() => {
-    cancelSummaryPresentation();
     const convId = router.query.id as string | undefined;
-    if (convId && convId !== conversationId) {
+    if (convId && convId !== conversationIdRef.current) {
+      cancelSummaryPresentation();
       // Abort any in-flight turn before switching away — its stream would
       // otherwise keep writing into global UI state (loading, right panel)
       // of the newly opened conversation.
@@ -1098,6 +1098,7 @@ const Playground: NextPage = () => {
       closeSessionFilePreview();
     } else if (!convId && (conversationId || router.query.new)) {
       // URL 中 id 消失（如点击 new_task / 探索广场），清空当前会话状态
+      cancelSummaryPresentation();
       abortInFlightChat();
       setMessages([]);
       setConversationId(null);
@@ -1972,6 +1973,12 @@ const Playground: NextPage = () => {
     const extInfo = extInfoForSend(baseExtInfo, filesAttachedThisSend);
     const selectParam = appCode === 'chat_react_agent' ? '' : appCode;
 
+    // Keep the active conversation addressable after a browser refresh.
+    // The initial category has already been captured in baseExtInfo.
+    if (router.query.id !== currentConvId) {
+      void router.replace({ pathname: '/', query: { id: currentConvId } }, undefined, { shallow: true });
+    }
+
     // Snapshot the exact payload being sent (minus the per-run conv_uid, which
     // each scheduled run regenerates) so buildSnapshot replays this real run.
     // version 2 marks the session-file file_ids contract; legacy file_path
@@ -2612,7 +2619,7 @@ const Playground: NextPage = () => {
             step: idx + 1,
             title: s.title || s.action || `Step ${idx + 1}`,
             detail: s.detail || '',
-            status: (s.status === 'failed' ? 'failed' : 'done') as 'done' | 'failed',
+            status: (s.status === 'failed' || s.status === 'running' ? 'failed' : 'done') as 'done' | 'failed',
             action: s.action,
             actionInput: s.action_input || undefined,
             todoMeta: s.todo_meta || undefined,

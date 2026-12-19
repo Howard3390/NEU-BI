@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import uuid
 import zipfile
+from contextlib import aclosing
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, AsyncGenerator, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
@@ -33,6 +34,7 @@ from dbgpt.agent.skill.manage import get_skill_manager
 from dbgpt.component import ComponentType
 from dbgpt.configs.model_config import SKILLS_DIR, resolve_root_path
 from dbgpt.core import PromptTemplate
+from dbgpt.core.interface.message import MessageStorageItem
 from dbgpt.model.cluster import WorkerManagerFactory
 from dbgpt.util.json_utils import parse_or_raise_error
 from dbgpt_app.openapi.api_view_model import (
@@ -1084,16 +1086,106 @@ def _sse_event_type(event: Any) -> Optional[str]:
     return event_type if isinstance(event_type, str) else None
 
 
+class _ReactHistoryCheckpoint:
+    """Persist the question and update the same view throughout one turn."""
+
+    def __init__(self, storage_conv: Any, input_files: List[Dict[str, Any]]):
+        self.storage_conv = storage_conv
+        self.input_files = input_files
+        self.steps: Dict[str, Dict[str, Any]] = {}
+        self.task_plan: List[Dict[str, Any]] = []
+        self.sub_agents: Dict[str, Dict[str, Any]] = {}
+        self.finished = False
+        storage_conv.add_view_message(self._payload("本轮回答尚未完成，已保存执行进度。"))
+        self.view = storage_conv.messages[-1]
+        storage_conv.save_to_storage()
+
+    def _payload(self, content: str) -> str:
+        return _build_react_history_payload(
+            final_content=content,
+            steps=list(self.steps.values()),
+            task_plan=self.task_plan,
+            generated_images=[],
+            sub_agents=build_subagent_history_snapshot(self.sub_agents),
+            input_files=self.input_files,
+        )
+
+    def _save(self, payload: str) -> None:
+        self.view.content = payload
+        self.storage_conv.message_storage.update(
+            MessageStorageItem(
+                self.storage_conv.conv_uid, self.view.index, self.view.to_dict()
+            )
+        )
+
+    def record(self, event: str) -> None:
+        event_type = _sse_event_type(event)
+        if self.finished or event_type not in (
+            "step.start", "step.meta", "step.chunk", "step.done", "plan.update",
+            "agent.start", "agent.done", "agent.step", "subagent.artifacts",
+        ):
+            return
+        payload = json.loads(event.splitlines()[0].removeprefix("data:").strip())
+        if event_type == "plan.update":
+            self.task_plan = payload.get("tasks") or []
+        elif event_type.startswith("agent.") or event_type == "subagent.artifacts":
+            update_subagent_history(self.sub_agents, payload)
+        else:
+            step_id = payload.get("id")
+            if not step_id:
+                return
+            step = self.steps.setdefault(
+                step_id, {"id": step_id, "status": "running", "outputs": []}
+            )
+            if event_type in ("step.start", "step.meta"):
+                step.update({
+                    key: payload[key]
+                    for key in (
+                        "title", "detail", "phase", "thought", "action", "action_input",
+                        "action_intention", "action_reason", "todo_meta",
+                    )
+                    if key in payload and payload[key] is not None
+                })
+                action_input = step.get("action_input")
+                if action_input is not None and not isinstance(action_input, str):
+                    step["action_input"] = json.dumps(action_input, ensure_ascii=False)
+            elif event_type == "step.chunk":
+                step["outputs"].append({
+                    "output_type": payload.get("output_type", "text"),
+                    "content": payload.get("content"),
+                })
+            else:
+                step["status"] = payload.get("status", "done")
+        self._save(self._payload("本轮回答尚未完成，已保存执行进度。"))
+
+    def finish(self, payload: str) -> None:
+        self._save(payload)
+        self.finished = True
+
+    def interrupt(self, content: str = "本轮生成已中断，已保留执行进度。") -> None:
+        if self.finished:
+            return
+        for step in self.steps.values():
+            if step["status"] == "running":
+                step["status"] = "failed"
+        fail_running_subagent_history(self.sub_agents)
+        self.finish(self._payload(content))
+
+
 def _react_terminal_events(
     storage_conv: Any,
     history_payload: str,
     final_answer: AgentFinalAnswer,
+    checkpoint: Optional[_ReactHistoryCheckpoint] = None,
 ) -> Tuple[str, str]:
     """Persist one ReAct round without risking its terminal SSE events."""
     try:
-        storage_conv.add_view_message(history_payload)
-        storage_conv.end_current_round()
-        storage_conv.save_to_storage()
+        if checkpoint is not None:
+            checkpoint.finish(history_payload)
+        else:
+            storage_conv.add_view_message(history_payload)
+            storage_conv.end_current_round()
+            storage_conv.save_to_storage()
     except Exception:
         logger.exception("Failed to persist ReAct agent history")
 
@@ -1135,10 +1227,11 @@ async def _react_agent_stream(
             ``None`` for pure-text / legacy ``file_path`` requests).
     """
     try:
-        async for event in _react_agent_stream_inner(
-            dialogue, tool_mode, attachment_ctx
-        ):
-            yield event
+        async with aclosing(
+            _react_agent_stream_inner(dialogue, tool_mode, attachment_ctx)
+        ) as stream:
+            async for event in stream:
+                yield event
     finally:
         if attachment_ctx is not None:
             try:
@@ -1214,21 +1307,34 @@ async def _react_agent_stream_inner(
 ) -> AsyncGenerator[str, None]:
     """Stream ReAct events while owning the lifetime of its background task."""
     agent_task_holder: List["asyncio.Task[Any]"] = []
+    checkpoint_holder: List[_ReactHistoryCheckpoint] = []
     final_emitted = False
     done_emitted = False
     try:
-        async for event in _react_agent_stream_impl(
+        async with aclosing(_react_agent_stream_impl(
             dialogue,
             tool_mode=tool_mode,
             attachment_ctx=attachment_ctx,
             agent_task_holder=agent_task_holder,
-        ):
-            event_type = _sse_event_type(event)
-            final_emitted = final_emitted or event_type == "final"
-            done_emitted = done_emitted or event_type == "done"
-            yield event
+            checkpoint_holder=checkpoint_holder,
+        )) as stream:
+            async for event in stream:
+                event_type = _sse_event_type(event)
+                final_emitted = final_emitted or event_type == "final"
+                done_emitted = done_emitted or event_type == "done"
+                if checkpoint_holder:
+                    try:
+                        checkpoint_holder[0].record(event)
+                    except Exception:
+                        logger.exception("Failed to save ReAct execution progress")
+                yield event
     except Exception:
         logger.exception("ReAct agent stream failed before normal completion")
+        if checkpoint_holder and not final_emitted:
+            try:
+                checkpoint_holder[0].interrupt("抱歉，回答生成过程中发生错误，请重试。")
+            except Exception:
+                logger.exception("Failed to save ReAct error history")
         if not final_emitted and not done_emitted:
             yield _sse_event(
                 AgentFinalAnswer(
@@ -1238,6 +1344,11 @@ async def _react_agent_stream_inner(
         if not done_emitted:
             yield _sse_event({"type": "done"})
     finally:
+        if checkpoint_holder and not final_emitted:
+            try:
+                checkpoint_holder[0].interrupt()
+            except Exception:
+                logger.exception("Failed to save interrupted ReAct history")
         if agent_task_holder:
             await _cancel_and_await_agent_task(agent_task_holder[0])
 
@@ -1264,6 +1375,7 @@ async def _react_agent_stream_impl(
     tool_mode: str = "full",
     attachment_ctx: Optional[SessionAttachmentContext] = None,
     agent_task_holder: Optional[List["asyncio.Task[Any]"]] = None,
+    checkpoint_holder: Optional[List[_ReactHistoryCheckpoint]] = None,
 ) -> AsyncGenerator[str, None]:
     """Core ReAct agent streaming logic.
 
@@ -1295,6 +1407,40 @@ async def _react_agent_stream_impl(
     user_input = dialogue.user_input
     if not isinstance(user_input, str):
         user_input = str(user_input or "")
+
+    # Save the question before connecting datasources or preparing model tools.
+    conv_id = dialogue.conv_uid or str(uuid.uuid4())
+    input_files_snapshot = build_input_files_v2(
+        attachment_ctx.manifests if attachment_ctx is not None else ()
+    )
+    conv_serve = ConversationServe.get_instance(CFG.SYSTEM_APP)
+    initial_category_id = (dialogue.ext_info or {}).get("category_id")
+    category_dao = None
+    if initial_category_id is not None:
+        from dbgpt_serve.conversation.models.categories import ConversationCategoryDao
+
+        category_dao = ConversationCategoryDao()
+        if category_dao.conversation_exists(conv_id):
+            initial_category_id = None
+        elif not isinstance(initial_category_id, int) or not category_dao.category_exists(initial_category_id):
+            raise ValueError("所选分类不存在，请重新选择分类。")
+    storage_conv = StorageConversation(
+        conv_uid=conv_id,
+        chat_mode=dialogue.chat_mode or "chat_react_agent",
+        user_name=dialogue.user_name,
+        sys_code=dialogue.sys_code,
+        summary=user_input,
+        app_code=dialogue.app_code,
+        conv_storage=conv_serve.conv_storage,
+        message_storage=conv_serve.message_storage,
+    )
+    storage_conv.start_new_round()
+    storage_conv.add_user_message(user_input)
+    checkpoint = _ReactHistoryCheckpoint(storage_conv, input_files_snapshot)
+    if checkpoint_holder is not None:
+        checkpoint_holder.append(checkpoint)
+    if category_dao is not None and initial_category_id is not None:
+        category_dao.assign_category(conv_id, initial_category_id, overwrite=False)
 
     file_path = None
     knowledge_space = None
@@ -2336,20 +2482,12 @@ print(json.dumps(summary, ensure_ascii=False))
     else:
         llm_config = LLMConfig(llm_client=llm_client)
 
-    conv_id = dialogue.conv_uid or str(uuid.uuid4())
     react_state["conv_id"] = conv_id
     if attachment_ctx is not None:
         # Public manifests for runtime tools plus the internal primary
         # materialized path / files_json mapping (execution-only values —
         # never written to prompts, logs or history).
         react_state.update(react_state_patch(attachment_ctx))
-    # Public per-turn snapshot of input files for the persisted history
-    # payload (v2). Only public metadata — never server paths, storage URIs,
-    # owner ids, hashes or inspection bodies. Later turns resolve files
-    # fresh from the registry; old payloads are never scanned for files.
-    input_files_snapshot = build_input_files_v2(
-        attachment_ctx.manifests if attachment_ctx is not None else ()
-    )
     if conv_id in REACT_AGENT_MEMORY_CACHE:
         gpt_memory = REACT_AGENT_MEMORY_CACHE[conv_id]
     else:
@@ -2361,32 +2499,6 @@ print(json.dumps(summary, ensure_ascii=False))
         REACT_AGENT_MEMORY_CACHE[conv_id] = gpt_memory
     agent_memory = AgentMemory(gpts_memory=gpt_memory)
 
-    conv_serve = ConversationServe.get_instance(CFG.SYSTEM_APP)
-    initial_category_id = (dialogue.ext_info or {}).get("category_id")
-    category_dao = None
-    if initial_category_id is not None:
-        from dbgpt_serve.conversation.models.categories import ConversationCategoryDao
-
-        category_dao = ConversationCategoryDao()
-        if category_dao.conversation_exists(conv_id):
-            initial_category_id = None
-        elif not isinstance(initial_category_id, int) or not category_dao.category_exists(initial_category_id):
-            raise ValueError("所选分类不存在，请重新选择分类。")
-    storage_conv = StorageConversation(
-        conv_uid=conv_id,
-        chat_mode=dialogue.chat_mode or "chat_react_agent",
-        user_name=dialogue.user_name,
-        sys_code=dialogue.sys_code,
-        summary=dialogue.user_input,
-        app_code=dialogue.app_code,
-        conv_storage=conv_serve.conv_storage,
-        message_storage=conv_serve.message_storage,
-    )
-    storage_conv.save_to_storage()
-    if category_dao is not None and initial_category_id is not None:
-        category_dao.assign_category(conv_id, initial_category_id, overwrite=False)
-    storage_conv.start_new_round()
-    storage_conv.add_user_message(user_input)
     context = AgentContext(
         conv_id=conv_id,
         gpts_app_code="react_agent",
@@ -3556,6 +3668,7 @@ Thought/Action/Action Input format shown above.
             storage_conv,
             error_payload,
             AgentFinalAnswer(content=err_msg),
+            checkpoint,
         ):
             yield terminal_event
         return
@@ -3631,6 +3744,7 @@ Thought/Action/Action Input format shown above.
         storage_conv,
         history_payload,
         final_answer,
+        checkpoint,
     ):
         yield terminal_event
 
