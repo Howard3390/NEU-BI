@@ -75,6 +75,7 @@ class ConnectorManager(BaseComponent):
         from dbgpt_ext.datasource.rdbms.conn_clickhouse import (  # noqa: F401
             ClickhouseConnector,
         )
+        from dbgpt_ext.datasource.rdbms.conn_dameng import DamengConnector  # noqa: F401
         from dbgpt_ext.datasource.rdbms.conn_doris import DorisConnector  # noqa: F401
         from dbgpt_ext.datasource.rdbms.conn_duckdb import DuckDbConnector  # noqa: F401
         from dbgpt_ext.datasource.rdbms.conn_gaussdb import (  # noqa: F401
@@ -294,6 +295,12 @@ class ConnectorManager(BaseComponent):
         if not db_type:
             raise ValueError("Unsupported Db Type！" + db_config.get("db_type"))
         connect_instance = self.get_cls_by_dbtype(db_type.value())
+        if db_type.value() == "dameng":
+            state = dict(db_config)
+            extra = state.get("ext_config")
+            state["ext_config"] = json.loads(extra) if isinstance(extra, str) else extra
+            parameters = connect_instance.param_class().from_persisted_state(state)
+            return self.create_connector(parameters)
         if db_type.is_file_db():
             db_path = db_config.get("db_path")
             return connect_instance.from_file_path(db_path)  # type: ignore

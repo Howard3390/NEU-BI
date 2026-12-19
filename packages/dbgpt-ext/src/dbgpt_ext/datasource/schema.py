@@ -22,6 +22,7 @@ class DBType(Enum):
     DuckDb = DbInfo("duckdb", True)
     SQLite = DbInfo("sqlite", True)
     Oracle = DbInfo("oracle")
+    Dameng = DbInfo("dameng")
     MSSQL = DbInfo("mssql")
     Postgresql = DbInfo("postgresql")
     GaussDB = DbInfo("gaussdb")

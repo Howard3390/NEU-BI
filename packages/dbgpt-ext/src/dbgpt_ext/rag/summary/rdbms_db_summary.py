@@ -254,6 +254,9 @@ def _parse_table_summary_with_metadata(
     table_str = summary_template.format(
         table_name=table_name, table_comment=table_comment, index_keys=index_key_str
     )
+    sql_context = conn.get_table_sql_context(table_name)
+    if sql_context:
+        table_str += f"\n{sql_context}"
     table_str += f"\n{separator}\n{column_str}"
     return table_str, metadata
 
@@ -304,4 +307,7 @@ def _parse_table_summary(
         comment = dict(text=None)
     if comment.get("text"):
         table_str += f", and table comment: {comment.get('text')}"
+    sql_context = conn.get_table_sql_context(table_name)
+    if sql_context:
+        table_str += f"\n{sql_context}"
     return table_str

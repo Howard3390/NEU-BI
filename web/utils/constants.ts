@@ -258,6 +258,11 @@ export const dbMapper: Record<DBType, { label: string; icon: string; desc: strin
     icon: '/icons/oracle.png',
     desc: 'Robust, scalable, secure relational database widely used in enterprises.',
   },
+  dameng: {
+    label: '达梦 DM8',
+    icon: '/icons/db.png',
+    desc: '支持指定 Schema 的达梦数据库，可用于多表查询和统计分析。',
+  },
   access: {
     label: 'Access',
     icon: '/icons/access.png',

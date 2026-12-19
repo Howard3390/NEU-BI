@@ -5,6 +5,7 @@ const path = require("path");
 const nextConfig = {
   experimental: {
     esmExternals: "loose",
+    cpus: 2,
   },
   typescript: {
     ignoreBuildErrors: true,
@@ -22,6 +23,18 @@ const nextConfig = {
   skipTrailingSlashRedirect: true,
   webpack: (config, { isServer }) => {
     config.resolve.fallback = { fs: false };
+    if (isServer) {
+      // Bundle ESM plugins to keep circular Markdown imports synchronous.
+      config.externals = config.externals.map((external) => {
+        if (typeof external !== "function") return external;
+        return async (options) => {
+          const result = await external(options);
+          return typeof result === "string" && result.startsWith("module ")
+            ? undefined
+            : result;
+        };
+      });
+    }
     if (!isServer) {
       config.plugins.push(
         new CopyPlugin({

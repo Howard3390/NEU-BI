@@ -17,6 +17,7 @@ export type DBType =
   | 'mssql'
   | 'clickhouse'
   | 'oracle'
+  | 'dameng'
   | 'postgresql'
   | 'openGauss'
   | 'vertica'

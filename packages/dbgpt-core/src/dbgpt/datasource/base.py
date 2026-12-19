@@ -15,6 +15,15 @@ class BaseConnector(ABC):
     db_type: str = "__abstract__db_type__"
     driver: str = ""
 
+    @property
+    def sql_dialect_prompt(self) -> str:
+        """SQL dialect and generation instructions for this datasource."""
+        return getattr(self, "dialect", self.db_type)
+
+    def get_table_sql_context(self, table_name: str) -> str:
+        """Additional schema context to retain in table retrieval summaries."""
+        return ""
+
     @classmethod
     def param_class(cls) -> Type[C]:
         """Return parameter class.

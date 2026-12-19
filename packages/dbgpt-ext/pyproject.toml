@@ -51,6 +51,11 @@ datasource_oracle = [
     "oracledb==3.1.0",  # use python-oracledb，new driver for Oracle
 ]
 
+datasource_dameng = [
+    "dmPython==2.6.1",
+    "dmSQLAlchemy==2.0.17",
+]
+
 datasource_postgres = [
     # "psycopg2", # In production, you can install psycopg2 instead of psycopg2-binary
     "psycopg2-binary",

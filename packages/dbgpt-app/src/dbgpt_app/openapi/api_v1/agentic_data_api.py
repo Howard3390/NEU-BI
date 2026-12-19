@@ -1582,8 +1582,10 @@ async def _react_agent_stream_impl(
             database_connector = local_db_manager.get_connector(database_name)
             table_names = list(database_connector.get_table_names())
             table_info = database_connector.get_table_info_no_throw()
+            sql_dialect = database_connector.sql_dialect_prompt
             database_context = f"""
 ## 数据库信息
+SQL 方言及约束: {sql_dialect}
 - 数据库名: {database_name}
 - 可用表: {", ".join(table_names)}
 - 表结构:

@@ -5966,6 +5966,10 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+datasource-dameng = [
+    { name = "dmpython" },
+    { name = "dmsqlalchemy" },
+]
 datasource-clickhouse = [
     { name = "clickhouse-connect" },
 ]
@@ -6050,6 +6054,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dmpython", marker = "extra == 'datasource-dameng'", specifier = "==2.6.1" },
+    { name = "dmsqlalchemy", marker = "extra == 'datasource-dameng'", specifier = "==2.0.17" },
     { name = "boto3", marker = "extra == 'file-s3'" },
     { name = "bs4", marker = "extra == 'rag'" },
     { name = "chromadb", marker = "extra == 'storage-chromadb'", specifier = ">=0.4.22" },
@@ -37168,4 +37174,54 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/02/90/2633473864f67a15526324b007a9f96c96f56d5f32ef2a56cc12f9548723/zstandard-0.23.0-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:fa6ce8b52c5987b3e34d5674b0ab529a4602b632ebab0a93b07bfb4dfc8f8a33", size = 5191299, upload-time = "2024-07-15T00:16:49.053Z" },
     { url = "https://files.pythonhosted.org/packages/b0/4c/315ca5c32da7e2dc3455f3b2caee5c8c2246074a61aac6ec3378a97b7136/zstandard-0.23.0-cp313-cp313-win32.whl", hash = "sha256:a9b07268d0c3ca5c170a385a0ab9fb7fdd9f5fd866be004c4ea39e44edce47dd", size = 430862, upload-time = "2024-07-15T00:16:51.003Z" },
     { url = "https://files.pythonhosted.org/packages/a2/bf/c6aaba098e2d04781e8f4f7c0ba3c7aa73d00e4c436bcc0cf059a66691d1/zstandard-0.23.0-cp313-cp313-win_amd64.whl", hash = "sha256:f3513916e8c645d0610815c257cbfd3242adfd5c4cfa78be514e5a3ebb42a41b", size = 495578, upload-time = "2024-07-15T00:16:53.135Z" },
+]
+
+[[package]]
+name = "dmpython"
+version = "2.6.1"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5f/f1/62fe893aa2881659d67fa8cb5e6c6b51c67c2569101cc91ddbaf37d31c81/dmpython-2.6.1-cp310-cp310-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:1d8c03360227afa80782b2c71586a43acef330abe5ed035b1f4181a0fdfcf6f0", size = 11185747 },
+    { url = "https://files.pythonhosted.org/packages/1f/f0/0777b2f93d5012abb49afb936cfd256840f75375e5444661c9d44df6f4b9/dmpython-2.6.1-cp310-cp310-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:9f43e6e939a39c14554021fc5d7d3d028bae9041b46c2716cde9e77d574c0fc5", size = 11308089 },
+    { url = "https://files.pythonhosted.org/packages/6b/bd/3bcecb82312b961f3495c2429a5944dd810df526fba9cce7ae4adf2855bc/dmpython-2.6.1-cp310-cp310-manylinux_2_12_x86_64.manylinux2010_x86_64.whl", hash = "sha256:259a514c6609c32a754da447fec693f84c0cee6866deac2eefdbcf49a0768bc3", size = 11309614 },
+    { url = "https://files.pythonhosted.org/packages/c0/7d/16411dd2c1e1548c2320e1e9b81fe533fb15393ed68ec2c8e10a090299ca/dmpython-2.6.1-cp310-cp310-win_amd64.whl", hash = "sha256:af757853b13e17ed40849de041fbc57642358fc3febb79e387029786ddd69fb2", size = 9158269 },
+    { url = "https://files.pythonhosted.org/packages/c6/34/5095feb96a0ab197e82e1c395efc0574e91bba8572830aeeda3e4ceb9079/dmpython-2.6.1-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:3b70c55a8773e3c461ffd3cdc55c5eff44c4cff3a978e10f52f439c734c4dd19", size = 11480453 },
+    { url = "https://files.pythonhosted.org/packages/5f/17/80392580af4d8d5a9c61d0b6e85ba37a7f7059013ae3933a0f762e928752/dmpython-2.6.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:03c21ea904193e932e522003d1f0868fa2d27ad452177c209b483958f42855d0", size = 11683144 },
+    { url = "https://files.pythonhosted.org/packages/40/7e/4f07a3e29cbe01c6c509a74a80f718753e1038dfb00788f7b99e3beb0851/dmpython-2.6.1-cp311-cp311-manylinux_2_12_x86_64.manylinux2010_x86_64.whl", hash = "sha256:4e7a6f1a99b637c23662728e9ff60e0384e2bbfda4aecbe44ec9815de1df4742", size = 11687132 },
+    { url = "https://files.pythonhosted.org/packages/67/19/6ce8d1f39bb849094f9f0f3184c7e4012f7686d2fa5acd8cd3bba4136233/dmpython-2.6.1-cp311-cp311-win_amd64.whl", hash = "sha256:2363b00f5df3fa5c1f07bca14eae5ba3dc4127e2b3bed1197cd61e1f5cc4fdb4", size = 9224345 },
+    { url = "https://files.pythonhosted.org/packages/84/c9/b69f60dc452ef546ff8e73d655a8f8989ce36872a7860320f5cf0892a7f3/dmpython-2.6.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:4a0bceb097c437c92942b10b96c9202f1ecbbeeb7d47e3641869da73521bb51c", size = 11203824 },
+    { url = "https://files.pythonhosted.org/packages/fb/ff/3118daa18879a63ce4acaf36fd1e5789cd2a63eaca1d19e2744b8bf521eb/dmpython-2.6.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:13d93ea66a1d9a739599e3054f98de9abd1311476cb59d195658293b22c3ed03", size = 11343703 },
+    { url = "https://files.pythonhosted.org/packages/da/7d/846436e3590301da67394a46817f7ee4e5df0b59ca0e932c74ffa32a8524/dmpython-2.6.1-cp312-cp312-manylinux_2_12_x86_64.manylinux2010_x86_64.whl", hash = "sha256:98e060572b5847ddc713b55c0497b76cf4d75ae2126d98f174c4f19bd2458469", size = 11350855 },
+    { url = "https://files.pythonhosted.org/packages/88/aa/509a6594b1e4064920eb84fcdd92c1cae1c3faf3c501a6efcb72fe560bd7/dmpython-2.6.1-cp312-cp312-win_amd64.whl", hash = "sha256:5c270dd51fb16c6e0c6a927018c207584ca6c15c9ac16461b71c795edb72291e", size = 9158537 },
+    { url = "https://files.pythonhosted.org/packages/45/56/12de6c191321fde76d40f47604fafb1d559238c996b05d6f09c18405c5d7/dmpython-2.6.1-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:96958af6d4c7365b12235ac33b841d05cc61e2eb1047bed823e6a8ad0b17d515", size = 11203150 },
+    { url = "https://files.pythonhosted.org/packages/73/c2/e184900605b805a61e59da75f31caeff7fb72ec4a0b06d54c2333cadd7d2/dmpython-2.6.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:45d7883ce2262ec27138f64a5e66e877b4330963e83b8d5440325b67c91eaf52", size = 11337431 },
+    { url = "https://files.pythonhosted.org/packages/ce/b9/8a00142ac1b15348d1e17c0ab8a71914316e4f5245fe5e8f1dd61818dd64/dmpython-2.6.1-cp313-cp313-manylinux_2_12_x86_64.manylinux2010_x86_64.whl", hash = "sha256:a8538ea58c679acbb1da1e003b063c434115465f7c9fbeadda919615d42a0369", size = 11338927 },
+    { url = "https://files.pythonhosted.org/packages/26/6c/8c49602bad4e444262b6675b2ebecca3e7b2a2132a776e0a389a43fa046b/dmpython-2.6.1-cp313-cp313-win_amd64.whl", hash = "sha256:4e8a78c8507279019342f582b18b3fa007cfec554e0056d0681c5a87b6a1f40b", size = 9158507 },
+    { url = "https://files.pythonhosted.org/packages/1c/b5/2289fb7d72d808e13b1fadf5afe0c661ffc2709d23ac54ade7b65d4a7210/dmpython-2.6.1-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:d6e11e8fde6f12b4c1558fc4be77831bc6516a3789a6c4dba53f1bf8e0fc7952", size = 11204903 },
+    { url = "https://files.pythonhosted.org/packages/34/bf/44b6687478dc46e2d4f25aa19e094cd490aa0b9baa35a6d23e9ade4d9f47/dmpython-2.6.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:14153a9678c9227b00753a82e0f304be4497aeea2426a189e137a9aeebc03a9f", size = 11338461 },
+    { url = "https://files.pythonhosted.org/packages/df/6b/7a8e06d3501ce0775c156374075bae525a27c13cd98bde6d0df52108b845/dmpython-2.6.1-cp314-cp314-win_amd64.whl", hash = "sha256:8d7822e0b27bd0ec0f4fc3a1a2d6f4866b5884aadd0671b010dd5a0d9c1686aa", size = 9158442 },
+    { url = "https://files.pythonhosted.org/packages/88/24/2991012b4348b3c88abbd1cd26a05cb19298847757104fb5f7e106383dcd/dmpython-2.6.1-cp37-cp37m-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:3195f0ae541a3dc65b9ce774c22ba974235d7da5d1794ea4f80a57b8e6a69ba7", size = 11174114 },
+    { url = "https://files.pythonhosted.org/packages/bb/bd/3162c68c9fd2d505855b6333202169f22755169403ff63ed2c1760af2d8c/dmpython-2.6.1-cp37-cp37m-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:57a78536a63ceadfda0c5713b8b838c75cc64e3aeb42324055fd6629ec9bfaba", size = 11289088 },
+    { url = "https://files.pythonhosted.org/packages/c0/d2/750bc23ecbbe50d767e145227199f60c6fed7944d1160e766f808f202609/dmpython-2.6.1-cp37-cp37m-manylinux_2_12_x86_64.manylinux2010_x86_64.whl", hash = "sha256:edca6fe332dd346c975f990b000f956ff744ccebc9e985f32cf214da27ff8b77", size = 11288344 },
+    { url = "https://files.pythonhosted.org/packages/b8/4c/56e5b160005ee999f5df385a1adf52f205d0a4aa7e07f23ee51b808a8493/dmpython-2.6.1-cp37-cp37m-win_amd64.whl", hash = "sha256:963d0645c0f15f9c492b41c991ee0faf20de3379acad33ef74e2f9fa8c83ce1a", size = 9169413 },
+    { url = "https://files.pythonhosted.org/packages/4c/02/ff89125ae4305b7c4dbee69ccebfeb78021e60beb30a82cdb6119f08c517/dmpython-2.6.1-cp38-cp38-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:93e1e7f701d6d837d0e15a143b7aa2810cd8c8fe6bbf015ac3c6a1d44ac97ddf", size = 11185039 },
+    { url = "https://files.pythonhosted.org/packages/8a/50/f28f3cff5780136a152e6240063a2da9a7b8680a14eee6b05120af5cbfa8/dmpython-2.6.1-cp38-cp38-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:5b74e024008f7ab0d3e35aad7ffe409ed990b9a0515742c50bb8bf18892840c4", size = 11302782 },
+    { url = "https://files.pythonhosted.org/packages/53/61/4afe40c6434ba6c818935d3dc8ad10c1a671ec675add03e9b9ead0b94656/dmpython-2.6.1-cp38-cp38-manylinux_2_12_x86_64.manylinux2010_x86_64.whl", hash = "sha256:7bff6c46d53611a298c6f2f3bb02cfaa5226331b7dc76eceb08d23f17bfb04a7", size = 11304245 },
+    { url = "https://files.pythonhosted.org/packages/c5/00/db146aeb91414404e830a985007657a423ef39245829068483b53dfd1dfe/dmpython-2.6.1-cp38-cp38-win_amd64.whl", hash = "sha256:2b2db4646f4d86bc6112315130b1d2c8d38068cd4513090718b2480828c7f987", size = 9170269 },
+    { url = "https://files.pythonhosted.org/packages/b0/b6/477d23c1018a0ad0e5dc186a1947b4955ceef1955bf1e520c470d8a80895/dmpython-2.6.1-cp39-cp39-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:65ef9f1a0d94fe98327b1717fe951b26a77fdbc910698aee592e39f870308e97", size = 11183727 },
+    { url = "https://files.pythonhosted.org/packages/62/91/eae46a519e4a22ff492e2f24a5aac2f59cd7f1920590a42a143edf23ddcb/dmpython-2.6.1-cp39-cp39-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:1a7a3ff9375528fd64657e163820e6d471154ca12891e34a8bd9222acf912d9a", size = 11305677 },
+    { url = "https://files.pythonhosted.org/packages/05/f1/fbf540db545675e934cd076a7e41280414bffc6ce5b58ab33acf2d62924f/dmpython-2.6.1-cp39-cp39-manylinux_2_12_x86_64.manylinux2010_x86_64.whl", hash = "sha256:80d02db7556d679c25d32c242b7cfeba1376c0233c1c4d2f7c2f25972a87e6f1", size = 11306772 },
+    { url = "https://files.pythonhosted.org/packages/c9/7b/ff55038df1186eacafa8cb4aadc3f844fe99f008c76dda8b3cbc71f5961e/dmpython-2.6.1-cp39-cp39-win_amd64.whl", hash = "sha256:20155d956a3b4385a5aa9b5ac96951aaa4f2f1cf533c362e296f30cba3efc444", size = 9170767 },
+]
+
+[[package]]
+name = "dmsqlalchemy"
+version = "2.0.17"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "dmpython" },
+    { name = "sqlalchemy" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f8/bb/5b5b7fa9bebc25c25fc06f655046812e73d8c9cc7888594f3e64794390ae/dmsqlalchemy-2.0.17-py3-none-any.whl", hash = "sha256:7ca2a194fb5b8885d822a7ac4fa65981d9d1f9d7973e40fb3e6dfb313f526e85", size = 70181 },
 ]

@@ -81,7 +81,7 @@ class ChatWithDbAutoExecute(BaseChat):
             "db_name": self.db_name,
             "user_input": user_input,
             "top_k": self.curr_config.max_num_results,
-            "dialect": self.database.dialect,
+            "dialect": self.database.sql_dialect_prompt,
             "table_info": table_infos,
             "display_type": self._generate_numbered_list(),
         }
