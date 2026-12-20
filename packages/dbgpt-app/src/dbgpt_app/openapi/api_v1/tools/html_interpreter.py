@@ -10,7 +10,12 @@ from typing import Any, Dict, List
 from dbgpt.agent.resource.tool.base import tool
 
 from .analysis_report import ensure_analysis_preview, place_primary_chart
-from .chart_images import resolve_report_images
+from .chart_images import (
+    published_image_urls,
+    report_image_error,
+    resolve_report_images,
+)
+from .report_html import normalize_report_html, report_html_error
 
 logger = logging.getLogger(__name__)
 
@@ -19,19 +24,19 @@ def make_html_interpreter(react_state: Dict[str, Any], skills_dir: str):
     @tool(
         description=(
             "将 HTML 渲染为可交互的网页报告，这是向用户展示网页报告的唯一方式。"
-            "【一次性】一次调用即可把【完整】报告渲染出来；同一份报告【禁止】"
-            "重复调用本工具，渲染成功后若目标已达成请直接 terminate。"
+            "【完整报告】渲染失败时修正后重试；渲染成功后不要重复调用本工具，"
+            "若目标已达成请直接 terminate。"
             "【默认用法】直接传入完整的 HTML 字符串："
             '{"html": "<html>...</html>", "title": "报告标题"}。'
             "你需要自己生成完整的 HTML 代码"
             "（包含 <!DOCTYPE html>、<html>、<head>、<body> 等），"
             "然后传给 html 参数即可。"
-            "HTML 可以很长，没有长度限制，不需要分段传入；"
+            "复杂长报告可先用 code_interpreter 分段写入 PLOT_DIR/report.html，再用 file_path 完整渲染；"
             "若报告含多部分内容，请合并进【同一份】HTML 一次性渲染，"
             "不要分多次生成多份报告。"
-            "【禁止】不要用 code_interpreter 写 HTML 再 print，"
-            "不要用 code_interpreter 把 HTML 写入文件再读取，"
-            "直接把 HTML 传给本工具即可。"
+            "【报告展示】必须通过 html_interpreter 展示报告，"
+            "不要仅用 code_interpreter 打印 HTML 就结束任务，"
+            "普通报告直接传 HTML，长报告传完整 HTML 文件路径。"
             "【技能模式 - 仅在使用技能时可选】"
             "如果正在使用技能（skill），可以用模板模式："
             '{"template_path": "技能名/templates/模板.html", '
@@ -180,13 +185,6 @@ def make_html_interpreter(react_state: Dict[str, Any], skills_dir: str):
                     ensure_ascii=False,
                 )
 
-        # ── Mode 3: inline html ──
-        if html and isinstance(html, str) and not template_path and not file_path:
-            if "\\n" in html:
-                html = html.replace("\\n", "\n")
-            if "\\t" in html:
-                html = html.replace("\\t", "\t")
-
         if not html or not html.strip():
             return json.dumps(
                 {
@@ -197,7 +195,20 @@ def make_html_interpreter(react_state: Dict[str, Any], skills_dir: str):
                 ensure_ascii=False,
             )
 
-        fixed_html = resolve_report_images(html.strip(), react_state, report_path)
+        html = normalize_report_html(html.strip())
+        error = report_html_error(html)
+        if error:
+            return json.dumps(
+                {"chunks": [{"output_type": "text", "content": error}]},
+                ensure_ascii=False,
+            )
+        fixed_html = resolve_report_images(html, react_state, report_path)
+        error = report_image_error(fixed_html, react_state)
+        if error:
+            return json.dumps(
+                {"chunks": [{"output_type": "text", "content": error}]},
+                ensure_ascii=False,
+            )
         if react_state.get("analysis_query_result") is not None:
             try:
                 preview = await ensure_analysis_preview(react_state)
@@ -208,7 +219,7 @@ def make_html_interpreter(react_state: Dict[str, Any], skills_dir: str):
 
         # Auto-append missing images
         try:
-            gen_images = react_state.get("generated_images", [])
+            gen_images = published_image_urls(react_state)
             if gen_images:
                 html_img_stems = set(
                     re.sub(r"^[0-9a-f]+_", "", os.path.basename(src))

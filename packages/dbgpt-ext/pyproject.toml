@@ -12,6 +12,9 @@ requires-python = ">= 3.10"
 dependencies = [
     "dbgpt>=0.7.0",
     "pymysql",
+    # Dameng publishes wheels for Windows x64 and Linux x64/ARM64.
+    "dmPython==2.6.1; platform_python_implementation == 'CPython' and ((sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64')))",
+    "dmSQLAlchemy==2.0.17; platform_python_implementation == 'CPython' and ((sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64')))",
 ]
 
 [project.urls]
@@ -51,10 +54,8 @@ datasource_oracle = [
     "oracledb==3.1.0",  # use python-oracledb，new driver for Oracle
 ]
 
-datasource_dameng = [
-    "dmPython==2.6.1",
-    "dmSQLAlchemy==2.0.17",
-]
+# Retain the extra for compatibility; drivers are included in base dependencies.
+datasource_dameng = []
 
 datasource_postgres = [
     # "psycopg2", # In production, you can install psycopg2 instead of psycopg2-binary

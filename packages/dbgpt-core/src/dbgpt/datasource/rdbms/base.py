@@ -892,19 +892,22 @@ class RDBMSConnector(BaseConnector):
             ]
 
     def close(self):
-        if self._is_closed:
+        # Connection failures can leave the connector partially initialized.
+        if getattr(self, "_is_closed", True):
             return
         logger.info("Closing RDBMS connector resources...")
         # Close all active sessions
-        for session in self._sessions:
+        for session in getattr(self, "_sessions", ()):
             try:
                 if session.is_active:
                     session.close()
             except Exception as e:
                 logger.error(f"Error closing session: {e}")
 
-        # Remove the scoped_session registry
-        self._db_sessions.remove()
+        # Remove the scoped_session registry if it was initialized.
+        db_sessions = getattr(self, "_db_sessions", None)
+        if db_sessions is not None:
+            db_sessions.remove()
         # Release connection pool resources
         self._engine.dispose()
         self._is_closed = True

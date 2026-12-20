@@ -2647,10 +2647,10 @@ return an error prompt.
 - **Need to generate report** -> Call `html_interpreter`. **Default: directly pass
 complete HTML via the `html` parameter** — you generate the full HTML code
 yourself (including `<!DOCTYPE html>`, `<html>`, `<head>`, `<body>`, styles,
-content). The HTML can be as long as needed. **Only use `template_path` if the
-skill explicitly provides HTML templates in its `templates/` directory and its
-documentation tells you to use them.** Do not use `code_interpreter` to generate
-the report.
+content). For long reports, write the HTML file in manageable chunks using
+`code_interpreter` in PLOT_DIR, then render the completed file using `file_path`.
+**Only use `template_path` if the skill explicitly provides HTML templates in its
+`templates/` directory and its documentation tells you to use them.**
 
 ## Available Tools Description
 1. **execute_skill_script_file** (recommended for executing skill scripts): Execute
@@ -2687,9 +2687,9 @@ way to display reports on the right panel.
    **Default usage (recommended)**: {{"html": "<html>your complete HTML code</html>",
 "title": "report title"}}
    - Generate complete HTML yourself (DOCTYPE, html, head, body, CSS styles,
-content). No length limit.
-   - **Do not** use code_interpreter to write HTML. Directly pass the HTML string
-to this tool.
+content).
+   - For long reports, write HTML to a file in manageable chunks and call
+     html_interpreter with file_path after completing the document.
    **Template mode (only when skill has templates/)**: {{"template_path":
 "skill-name/templates/template.html", "data": {{"KEY": "value"}}, "title": "title"}}
    - Only use this if the skill's documentation explicitly provides template paths.
@@ -2813,6 +2813,10 @@ HTML report, or interactive report, the final presentation step must call
 `html_interpreter` to render it. It is forbidden to output HTML using only
 `code_interpreter` and then directly terminate. Correct process: code_interpreter
 writes to .html file -> html_interpreter(file_path=...) renders -> terminate.**
+For complex reports with several charts, detailed tables, or multiple sections,
+write the report to PLOT_DIR/report.html in manageable chunks. Append the final
+closing tags, then render once with file_path. A truncated or failed report must
+be repaired before terminating.
 
 ## Task Management
 For complex tasks that require 3 or more steps, use the `todowrite` tool to create

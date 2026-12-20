@@ -312,6 +312,14 @@ class ReActAction(ToolAction):
 
         raw = raw_input.strip()
 
+        def decode_html_fragment(value: str) -> str:
+            # A truncated tool call may still contain a valid JSON string body.
+            # Decode it once, preserving the report's JavaScript and CSS escapes.
+            try:
+                return json.loads('"' + value + '"')
+            except json.JSONDecodeError:
+                return value
+
         # Step 1: Find the last occurrence of a title key pattern
         # Pattern: "title" : " (with optional quotes and whitespace)
         title_key_pattern = re.compile(
@@ -334,7 +342,7 @@ class ReActAction(ToolAction):
                     html_content = html_content[:-1]
                     html_content = html_content.rstrip()
                 if html_content:
-                    return {"html": html_content, "title": "Report"}
+                    return {"html": decode_html_fragment(html_content), "title": "Report"}
             return {}
 
         # Use the last title match
@@ -373,13 +381,7 @@ class ReActAction(ToolAction):
         if html_content and html_content[-1] in "\"'":
             html_content = html_content[:-1]
 
-        # Unescape common JSON escape sequences
-        html_content = (
-            html_content.replace("\\n", "\n")
-            .replace("\\t", "\t")
-            .replace('\\"', '"')
-            .replace("\\\\", "\\")
-        )
+        html_content = decode_html_fragment(html_content)
 
         if html_content:
             return {"html": html_content, "title": title_value}

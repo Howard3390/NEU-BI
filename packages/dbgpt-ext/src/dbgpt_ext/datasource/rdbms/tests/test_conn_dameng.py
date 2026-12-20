@@ -38,6 +38,28 @@ def test_credentials_and_datasource_name_are_not_confused_with_schema():
     assert params.engine_args()["connect_args"]["add_quote_all"] is True
 
 
+@pytest.mark.parametrize("schema", [None, "TPCDS"])
+def test_close_after_failed_connection_initialization(monkeypatch, schema):
+    from dbgpt.datasource.rdbms import base
+    from dbgpt_ext.datasource.rdbms import conn_dameng
+
+    failure = Mock(side_effect=RuntimeError("Connection failed"))
+    monkeypatch.setattr(conn_dameng, "inspect", failure)
+    monkeypatch.setattr(base, "inspect", failure)
+    engine = Mock()
+    connector = object.__new__(DamengConnector)
+
+    with pytest.raises(RuntimeError, match="Connection failed"):
+        connector.__init__(engine, schema=schema)
+
+    connector.close()
+    connector.close()
+    if schema:
+        engine.dispose.assert_called_once_with()
+    else:
+        engine.dispose.assert_not_called()
+
+
 def test_saved_connection_restores_schema_and_options(monkeypatch):
     from dbgpt import SystemApp
     from dbgpt_serve.datasource.manages.connector_manager import ConnectorManager

@@ -7,11 +7,16 @@ import shutil
 import uuid
 from html import escape, unescape
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 from urllib.request import url2pathname
 
 logger = logging.getLogger(__name__)
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
+MARKDOWN_IMAGE_PATTERN = re.compile(
+    r"(<(?:script|style|pre|code)\b[^>]*>.*?</(?:script|style|pre|code)\s*>"
+    r"|<!--.*?-->|<[^>]*>)|!\[([^\]\r\n]*)\]\(([^)\r\n]+)\)",
+    flags=re.IGNORECASE | re.DOTALL,
+)
 
 
 def image_roots(react_state):
@@ -85,6 +90,67 @@ def publish_changed_images(roots, before, react_state):
     return urls
 
 
+def is_published_image_url(url: str) -> bool:
+    """Check a local /images URL against the actual static directory."""
+    from dbgpt.configs.model_config import STATIC_MESSAGE_IMG_PATH
+
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme or parsed.netloc or not parsed.path.startswith("/images/"):
+            return False
+        name = unquote(parsed.path.removeprefix("/images/"))
+        if not name or "/" in name or "\\" in name or Path(name).name != name:
+            return False
+        root = Path(STATIC_MESSAGE_IMG_PATH).resolve()
+        path = (root / name).resolve()
+        return path.is_relative_to(root) and path.is_file()
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
+def published_image_urls(react_state):
+    return [
+        url
+        for url in react_state.get("generated_images", [])
+        if is_published_image_url(url)
+    ]
+
+
+def report_image_error(html: str, react_state) -> str | None:
+    """Reject references to non-existent published charts before showing a report."""
+    sources = [
+        next(value for value in match.groups() if value is not None)
+        for match in re.finditer(
+            r"<img\b[^>]*?\s+src\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))",
+            html,
+            flags=re.IGNORECASE,
+        )
+    ]
+    sources.extend(
+        match.group(3)
+        for match in MARKDOWN_IMAGE_PATTERN.finditer(html)
+        if match.group(3) is not None
+    )
+    missing = []
+    for raw_src in sources:
+        src = unescape(raw_src).strip()
+        if src.startswith("/images/") and not is_published_image_url(src):
+            if src not in missing:
+                missing.append(src)
+    if not missing:
+        return None
+    available = published_image_urls(react_state)
+    logger.warning("Cannot render report: missing image URLs %s", missing)
+    return (
+        "HTML 报告尚未渲染，以下图表文件不存在：\n"
+        + "\n".join(missing)
+        + "\n请调用 code_interpreter 生成缺失图表，或使用实际已存在的对应图表 URL。"
+        "必须使用工具返回的完整真实 URL，禁止猜测文件名。"
+        "修正后重新调用 html_interpreter 提交完整报告，再结束任务。"
+        + ("\n本轮已经生成的可用图片：\n" + "\n".join(available) if available else "")
+    )
+
+
 def resolve_report_images(html, react_state, file_path=""):
     """Rewrite local image references to browser-accessible chart URLs."""
     roots = image_roots(react_state)
@@ -94,6 +160,8 @@ def resolve_report_images(html, react_state, file_path=""):
         src = unescape(raw_src).strip()
         if re.match(r"^(?:https?:|data:|blob:|//)", src, re.IGNORECASE):
             return None
+        if is_published_image_url(src):
+            return src
         if src.lower().startswith("file://"):
             try:
                 src = url2pathname(src[7:])
@@ -113,7 +181,7 @@ def resolve_report_images(html, react_state, file_path=""):
                     continue
                 if candidate.is_file():
                     url = react_state.get("generated_image_paths", {}).get(str(candidate))
-                    if not url:
+                    if not url or not is_published_image_url(url):
                         url = publish_image(candidate, react_state)
                     return url
             except (OSError, RuntimeError, ValueError):
@@ -123,11 +191,17 @@ def resolve_report_images(html, react_state, file_path=""):
         # this agent, since different conversations can use identical names.
         if not path.is_absolute() or src.startswith("/images/"):
             name = path.name.casefold()
-            for url in reversed(react_state.get("generated_images", [])):
-                served = url.rsplit("/", 1)[-1]
+            original_name = re.sub(r"^[0-9a-f]{8}_", "", name)
+            matches = []
+            for url in published_image_urls(react_state):
+                served = url.rsplit("/", 1)[-1].casefold()
                 original = re.sub(r"^[0-9a-f]{8}_", "", served)
-                if name in {served.casefold(), original.casefold()}:
+                if name == served:
                     return url
+                if original_name == original:
+                    matches.append(url)
+            if len(matches) == 1:
+                return matches[0]
         return None
 
     def replace(match):
@@ -160,10 +234,4 @@ def resolve_report_images(html, react_state, file_path=""):
             )
         return match.group(0)
 
-    return re.sub(
-        r"(<(?:script|style|pre|code)\b[^>]*>.*?</(?:script|style|pre|code)\s*>"
-        r"|<!--.*?-->|<[^>]*>)|!\[([^\]\r\n]*)\]\(([^)\r\n]+)\)",
-        replace_markdown,
-        html,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
+    return MARKDOWN_IMAGE_PATTERN.sub(replace_markdown, html)

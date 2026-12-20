@@ -5962,14 +5962,12 @@ version = "0.8.2"
 source = { editable = "packages/dbgpt-ext" }
 dependencies = [
     { name = "dbgpt" },
+    { name = "dmpython", marker = "(platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or (platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or (platform_machine == 'AMD64' and platform_python_implementation == 'CPython' and sys_platform == 'win32')" },
+    { name = "dmsqlalchemy", marker = "(platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or (platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or (platform_machine == 'AMD64' and platform_python_implementation == 'CPython' and sys_platform == 'win32')" },
     { name = "pymysql" },
 ]
 
 [package.optional-dependencies]
-datasource-dameng = [
-    { name = "dmpython" },
-    { name = "dmsqlalchemy" },
-]
 datasource-clickhouse = [
     { name = "clickhouse-connect" },
 ]
@@ -6054,8 +6052,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dmpython", marker = "extra == 'datasource-dameng'", specifier = "==2.6.1" },
-    { name = "dmsqlalchemy", marker = "extra == 'datasource-dameng'", specifier = "==2.0.17" },
+    { name = "dmpython", marker = "(platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or (platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or (platform_machine == 'AMD64' and platform_python_implementation == 'CPython' and sys_platform == 'win32')", specifier = "==2.6.1" },
+    { name = "dmsqlalchemy", marker = "(platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or (platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or (platform_machine == 'AMD64' and platform_python_implementation == 'CPython' and sys_platform == 'win32')", specifier = "==2.0.17" },
     { name = "boto3", marker = "extra == 'file-s3'" },
     { name = "bs4", marker = "extra == 'rag'" },
     { name = "chromadb", marker = "extra == 'storage-chromadb'", specifier = ">=0.4.22" },
@@ -6093,7 +6091,7 @@ requires-dist = [
     { name = "vertica-python", marker = "extra == 'datasource-vertica'" },
     { name = "weaviate-client", marker = "extra == 'storage-weaviate'" },
 ]
-provides-extras = ["rag", "graph-rag", "datasource-mysql", "datasource-oracle", "datasource-postgres", "datasource-clickhouse", "datasource-spark", "datasource-mssql", "datasource-hive", "datasource-vertica", "datasource-maxcompute", "datasource-duckdb", "storage-milvus", "storage-weaviate", "storage-chromadb", "storage-elasticsearch", "storage-qdrant", "storage-obvector", "storage-valkey", "file-oss", "file-s3"]
+provides-extras = ["rag", "graph-rag", "datasource-mysql", "datasource-oracle", "datasource-dameng", "datasource-postgres", "datasource-clickhouse", "datasource-spark", "datasource-mssql", "datasource-hive", "datasource-vertica", "datasource-maxcompute", "datasource-duckdb", "storage-milvus", "storage-weaviate", "storage-chromadb", "storage-elasticsearch", "storage-qdrant", "storage-obvector", "storage-valkey", "file-oss", "file-s3"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8.3.4" }]

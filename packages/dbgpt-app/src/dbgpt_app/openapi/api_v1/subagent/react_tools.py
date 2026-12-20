@@ -40,9 +40,12 @@ from ..tools.analysis_report import remember_query_result
 from ..tools.chart_images import (
     image_roots,
     publish_changed_images,
+    published_image_urls,
+    report_image_error,
     resolve_report_images,
     snapshot_images,
 )
+from ..tools.report_html import normalize_report_html, report_html_error
 
 CFG = Config()
 logger = logging.getLogger(__name__)
@@ -966,19 +969,19 @@ def make_react_tools(
 
     @tool(
         description="将 HTML 渲染为可交互的网页报告，这是向用户展示网页报告的唯一方式。"
-        "【一次性】一次调用即可把【完整】报告渲染出来；同一份报告【禁止】重复调用本工具，"
-        "渲染成功后若目标已达成请直接 terminate。"
+        "【完整报告】渲染失败时修正后重试；渲染成功后不要重复调用本工具，"
+        "若目标已达成请直接 terminate。"
         "【默认用法】直接传入完整的 HTML 字符串："
         '{"html": "<html>...</html>", "title": "报告标题"}。'
         "你需要自己生成完整的 HTML 代码"
         "（包含 <!DOCTYPE html>、<html>、<head>、<body> 等），"
         "然后传给 html 参数即可。"
-        "HTML 可以很长，没有长度限制，不需要分段传入；"
+        "复杂长报告可先用 code_interpreter 分段写入 PLOT_DIR/report.html，再用 file_path 完整渲染；"
         "若报告含多部分内容，请合并进【同一份】HTML 一次性渲染，"
         "不要分多次生成多份报告。"
-        "【禁止】不要用 code_interpreter 写 HTML 再 print，"
-        "不要用 code_interpreter 把 HTML 写入文件再读取，"
-        "直接把 HTML 传给本工具即可。"
+        "【报告展示】必须通过 html_interpreter 展示报告，"
+        "不要仅用 code_interpreter 打印 HTML 就结束任务，"
+        "普通报告直接传 HTML，长报告传完整 HTML 文件路径。"
         "【技能模式 - 仅在使用技能时可选】如果正在使用技能（skill），可以用模板模式："
         '{"template_path": "技能名/templates/模板.html", '
         '"data": {"KEY": "值"}, "title": "标题"}。'
@@ -994,7 +997,7 @@ def make_react_tools(
         """Render HTML as an interactive web report.
 
         Default usage: pass a complete HTML string via the `html` parameter.
-        The HTML can be arbitrarily long — no length limit, no chunking needed.
+        For long reports, write a complete HTML file in chunks and pass file_path.
 
         Skill template mode (optional): pass `template_path` (relative to skills
         dir) plus a `data` dict whose keys match {{PLACEHOLDER}} tokens in the
@@ -1169,18 +1172,6 @@ def make_react_tools(
                     ensure_ascii=False,
                 )
 
-        # ── Mode 3: inline html ──────────────────────────────────────
-        # Unescape literal \n sequences that LLM may produce.
-        # IMPORTANT: Only apply this unescape when html was provided directly
-        # (inline mode).  Template mode (Mode 1) and file mode (Mode 2) produce
-        # real HTML that already contains actual newlines and may contain JS
-        # regex literals like /\\n/ which must NOT be collapsed into real
-        # newlines — doing so corrupts the JS and breaks chart rendering.
-        if html and isinstance(html, str) and not template_path and not file_path:
-            if "\\n" in html:
-                html = html.replace("\\n", "\n")
-            if "\\t" in html:
-                html = html.replace("\\t", "\t")
         if not html or not html.strip():
             return json.dumps(
                 {
@@ -1194,12 +1185,25 @@ def make_react_tools(
                 ensure_ascii=False,
             )
 
-        fixed_html = resolve_report_images(html.strip(), react_state, report_path)
+        html = normalize_report_html(html.strip())
+        error = report_html_error(html)
+        if error:
+            return json.dumps(
+                {"chunks": [{"output_type": "text", "content": error}]},
+                ensure_ascii=False,
+            )
+        fixed_html = resolve_report_images(html, react_state, report_path)
+        error = report_image_error(fixed_html, react_state)
+        if error:
+            return json.dumps(
+                {"chunks": [{"output_type": "text", "content": error}]},
+                ensure_ascii=False,
+            )
 
         # Auto-append images generated during this session that the LLM
         # forgot to include in the HTML.
         try:
-            gen_images = react_state.get("generated_images", [])
+            gen_images = published_image_urls(react_state)
             if gen_images:
                 # Extract all image filenames already referenced in the HTML
                 # (e.g. "time_series_trend.png" from any src="...time_series_trend.png")
